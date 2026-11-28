@@ -10,6 +10,7 @@ import { AnalysisService } from './analysis/service';
 import { LandscapeView, VIEW_TYPE_LANDSCAPE } from './views/landscape';
 import { ExplorerLeafView, VIEW_TYPE_EXPLORER } from './views/explorer';
 import { ClearDataModal, ModelModal } from './views/model-modal';
+import { LlmNamingModal } from './views/llm-modal';
 import { RelatedNotesView, VIEW_TYPE_RELATED } from './views/related';
 import { RelationsLeafView, VIEW_TYPE_RELATIONS, type RelationsViewState } from './views/relations';
 import { SemanticSearchModal } from './views/search-modal';
@@ -93,6 +94,8 @@ export default class SemanticAtlasPlugin extends Plugin {
 				this.settings.analysis.judged = judged;
 				await this.saveSettings();
 			},
+			llm: () => this.settings.llm,
+			language: () => pickLocale(getLanguage()),
 			log: this.log,
 		});
 		this.registerView(VIEW_TYPE_LANDSCAPE, (leaf) => new LandscapeView(leaf, this));
@@ -106,6 +109,15 @@ export default class SemanticAtlasPlugin extends Plugin {
 				const file = this.app.workspace.getActiveFile();
 				if (!file || !this.analysis.result()?.notes.has(file.path)) return false;
 				if (!checking) void this.openExplorer(file.path);
+				return true;
+			},
+		});
+		this.addCommand({
+			id: 'name-clusters-with-llm',
+			name: this.t('commands.nameWithLlm'),
+			checkCallback: (checking) => {
+				if (this.settings.llm.provider === 'off' || !this.analysis.namingRequest()) return false;
+				if (!checking) this.nameWithLlm();
 				return true;
 			},
 		});
@@ -230,6 +242,11 @@ export default class SemanticAtlasPlugin extends Plugin {
 		if (!leaf) return;
 		if (leaf.view.getViewType() !== VIEW_TYPE_RELATED) await leaf.setViewState({ type: VIEW_TYPE_RELATED, active: true });
 		await workspace.revealLeaf(leaf);
+	}
+
+	/** Asks before sending the cluster titles to the language model, then shows the proposals. */
+	nameWithLlm(): void {
+		new LlmNamingModal(this.app, this).open();
 	}
 
 	/** Opens the explorer (or reveals it), centred on `focus` when given. */

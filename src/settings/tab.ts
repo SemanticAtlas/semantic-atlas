@@ -1,6 +1,6 @@
-import { App, PluginSettingTab, Setting } from 'obsidian';
+import { App, PluginSettingTab, SecretComponent, Setting } from 'obsidian';
 import type SemanticAtlasPlugin from '../main';
-import type { AnalysisSettings, Axis, DateSource, IndexSettings } from './schema';
+import type { AnalysisSettings, Axis, DateSource, IndexSettings, LlmProvider, LlmSettings } from './schema';
 
 const lines = (text: string): string[] =>
 	text
@@ -40,6 +40,60 @@ export class SemanticAtlasSettingTab extends PluginSettingTab {
 
 		this.displayIndex(containerEl);
 		this.displayAnalysis(containerEl);
+		this.displayLlm(containerEl);
+	}
+
+	private displayLlm(el: HTMLElement): void {
+		const t = this.plugin.t;
+		const plugin = this.plugin;
+		const readOnly = plugin.settingsReadOnly;
+		const update = async (patch: Partial<LlmSettings>): Promise<void> => {
+			plugin.settings.llm = { ...plugin.settings.llm, ...patch };
+			await plugin.saveSettings();
+		};
+		new Setting(el).setName(t('settings.llmHeading')).setHeading();
+		el.createEl('p', { cls: 'setting-item-description', text: t('settings.llm.intro') });
+		new Setting(el)
+			.setName(t('settings.llm.provider.name'))
+			.setDesc(t('settings.llm.provider.desc'))
+			.addDropdown((dropdown) => {
+				for (const p of ['off', 'openai', 'ollama'] as LlmProvider[]) dropdown.addOption(p, t(`settings.llm.provider.${p}`));
+				dropdown
+					.setValue(plugin.settings.llm.provider)
+					.setDisabled(readOnly)
+					.onChange(async (value) => {
+						const provider = value as LlmProvider;
+						const baseUrl = plugin.settings.llm.baseUrl || (provider === 'ollama' ? 'http://localhost:11434' : '');
+						await update({ provider, baseUrl });
+						this.display();
+					});
+			});
+		const llm = plugin.settings.llm;
+		if (llm.provider === 'off') return;
+		new Setting(el)
+			.setName(t('settings.llm.url.name'))
+			.setDesc(t(llm.provider === 'ollama' ? 'settings.llm.url.ollama' : 'settings.llm.url.openai'))
+			.addText((text) => {
+				text.setValue(llm.baseUrl).setDisabled(readOnly);
+				text.inputEl.addEventListener('blur', () => void update({ baseUrl: text.getValue().trim() }));
+			});
+		new Setting(el)
+			.setName(t('settings.llm.model.name'))
+			.setDesc(t('settings.llm.model.desc'))
+			.addText((text) => {
+				text.setValue(llm.model).setDisabled(readOnly);
+				text.inputEl.addEventListener('blur', () => void update({ model: text.getValue().trim() }));
+			});
+		if (llm.provider === 'openai') {
+			new Setting(el)
+				.setName(t('settings.llm.key.name'))
+				.setDesc(t('settings.llm.key.desc'))
+				.addComponent((c) =>
+					new SecretComponent(this.app, c).setValue(llm.secretId).onChange((id) => {
+						void update({ secretId: id ?? '' });
+					}),
+				);
+		}
 	}
 
 	private displayAnalysis(el: HTMLElement): void {

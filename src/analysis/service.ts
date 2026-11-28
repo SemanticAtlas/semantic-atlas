@@ -3,19 +3,20 @@
  * semantic index is ready and some time after it last changed. Keeps the result in memory and a
  * snapshot in the index database, so that identifiers, names and the map stay stable.
  */
-import { TFile, getAllTags, type App } from 'obsidian';
-import { pairKey, scoreAxes, tokenize } from '@semanticatlas/core';
+import { TFile, getAllTags, requestUrl, type App } from 'obsidian';
+import { namingPrompt, pairKey, parseNaming, scoreAxes, tokenize, type NamingPrompt, type ParsedNaming } from '@semanticatlas/core';
 import { AnalysisClient, type AnalysisResult, type Axis, type ProjectionMethod, type ProjectionResult, type StructureReport } from '@semanticatlas/core';
 import engineWasm from '@semanticatlas/engine/engine.wasm';
 import analysisWorkerCode from 'virtual:analysis-worker';
 import type { IndexingService } from '../indexing/service';
 import type { Logger } from '../log';
-import type { AnalysisSettings, IndexSettings, Judgement, ManualName, Verdict } from '../settings/schema';
+import type { AnalysisSettings, IndexSettings, Judgement, LlmSettings, ManualName, Verdict } from '../settings/schema';
+import { answerText, llmRequest } from '../llm/client';
 import { categoryValues, sharedWords, type NoteFacts } from '../explorer/variables';
 import { collectRelations } from '../adapter/collect';
 import { linkResolver, readNotes } from '../adapter/vault';
 import { docOf, type NoteDoc } from './docs';
-import { applyNames, nameCluster, toPrevious, toSnapshot } from './snapshot';
+import { applyNames, nameCluster, namedClusters, toPrevious, toSnapshot } from './snapshot';
 
 export type AnalysisPhase = 'idle' | 'waiting' | 'running' | 'ready' | 'skipped' | 'error';
 
@@ -38,6 +39,9 @@ export interface AnalysisDeps {
 	saveNames: (names: ManualName[]) => Promise<void>;
 	/** Saves the judged suggestions (settings). */
 	saveJudged: (judged: Judgement[]) => Promise<void>;
+	/** The optional language model, and the interface language. */
+	llm: () => LlmSettings;
+	language: () => string;
 	log: Logger;
 }
 
@@ -243,12 +247,48 @@ export class AnalysisService {
 	}
 
 	/** Gives a cluster a name by hand, or gives it back its keyword name with an empty name. */
-	async rename(clusterId: number, name: string): Promise<void> {
+	async rename(clusterId: number, name: string, summary?: string): Promise<void> {
 		if (!this.current) return;
-		const names = nameCluster(this.current, clusterId, name, this.deps.settings().names);
+		const names = nameCluster(this.current, clusterId, name, this.deps.settings().names, summary);
 		await this.deps.index.indexStore()?.setAnalysis(toSnapshot(this.current, Date.now()));
 		await this.deps.saveNames(names);
 		this.set({});
+	}
+
+	/** One-sentence summaries of the clusters named with one. */
+	summaries(): Map<number, string> {
+		const out = new Map<number, string>();
+		if (!this.current) return out;
+		for (const [id, n] of namedClusters(this.current, this.deps.settings().names)) if (n.summary) out.set(id, n.summary);
+		return out;
+	}
+
+	/** The request that would name the clusters with the language model (nothing is sent). */
+	namingRequest(): { prompt: NamingPrompt; clusters: number } | null {
+		const result = this.current;
+		if (!result || result.skipped) return null;
+		const title = (id: string): string => this.deps.app.vault.getFileByPath(id)?.basename ?? id;
+		const prompt = namingPrompt(
+			result.clusters.map((c) => ({ id: c.id, titles: c.members.map(title) })),
+			{
+				axes: this.deps.settings().axes.map((a) => a.name).filter(Boolean),
+				taken: result.clusters.filter((c) => c.manual).map((c) => c.name),
+				language: this.deps.language(),
+			},
+		);
+		return { prompt, clusters: result.clusters.length };
+	}
+
+	/** Sends the naming request to the configured language model (only on the user's demand). */
+	async askNames(prompt: NamingPrompt): Promise<ParsedNaming> {
+		const settings = this.deps.llm();
+		const key = settings.secretId ? this.deps.app.secretStorage.getSecret(settings.secretId) : null;
+		const req = llmRequest(settings, key, prompt);
+		const res = await requestUrl({ url: req.url, method: req.method, headers: req.headers, body: req.body, throw: false });
+		if (res.status < 200 || res.status >= 300) throw new Error(`HTTP ${res.status}`);
+		const parsed = parseNaming(answerText(settings.provider, res.json), this.current?.clusters.map((c) => c.id) ?? []);
+		for (const r of parsed.rejected) this.deps.log.debug(`language model: entry rejected (${r.reason})`);
+		return parsed;
 	}
 
 	/** Records the user's decision on a suggested link; it is never suggested again. */

@@ -82,20 +82,33 @@ export function applyNames(result: AnalysisResult, names: readonly ManualName[])
 		if (claim === null || winner.get(claim.cluster.id) !== i) return;
 		claim.cluster.name = n.name;
 		claim.cluster.manual = true;
-		out.push({ name: n.name, anchors: anchorsOf(claim.cluster) });
+		out.push(n.summary ? { name: n.name, anchors: anchorsOf(claim.cluster), summary: n.summary } : { name: n.name, anchors: anchorsOf(claim.cluster) });
 	});
 	return out;
 }
 
 /** Names a cluster by hand, or gives it back its keyword name when `name` is blank. */
-export function nameCluster(result: AnalysisResult, clusterId: number, name: string, names: readonly ManualName[]): ManualName[] {
+export function nameCluster(result: AnalysisResult, clusterId: number, name: string, names: readonly ManualName[], summary?: string): ManualName[] {
 	const cluster = result.clusters.find((c) => c.id === clusterId);
 	if (!cluster) return [...names];
 	const others = names.filter((n) => home(result, n)?.cluster.id !== clusterId);
 	const trimmed = name.trim();
 	cluster.manual = trimmed !== '';
 	cluster.name = trimmed === '' ? autoName(cluster.terms) : trimmed;
-	return trimmed === '' ? others : [...others, { name: trimmed, anchors: anchorsOf(cluster) }];
+	if (trimmed === '') return others;
+	const entry: ManualName = { name: trimmed, anchors: anchorsOf(cluster) };
+	if (summary) entry.summary = summary;
+	return [...others, entry];
+}
+
+/** The name given by hand of each cluster that has one. */
+export function namedClusters(result: AnalysisResult, names: readonly ManualName[]): Map<number, ManualName> {
+	const out = new Map<number, ManualName>();
+	for (const n of names) {
+		const claim = home(result, n);
+		if (claim && !out.has(claim.cluster.id)) out.set(claim.cluster.id, n);
+	}
+	return out;
 }
 
 /** The keyword name of a cluster, as the pipeline builds it (first two terms). */

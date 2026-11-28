@@ -258,6 +258,14 @@ export class LandscapeView extends ItemView {
 	// ---- clusters -------------------------------------------------------------------------
 
 	private renderClusters(body: HTMLElement, result: AnalysisResult): void {
+		if (this.plugin.settings.llm.provider !== 'off') {
+			const bar = body.createDiv({ cls: 'semantic-atlas-toolbar' });
+			const b = bar.createEl('button', { text: this.t('llm.button') });
+			b.addEventListener('click', () => {
+				this.plugin.nameWithLlm();
+			});
+		}
+		const summaries = this.plugin.analysis.summaries();
 		const list = body.createDiv({ cls: 'semantic-atlas-clusters' });
 		for (const c of result.clusters) {
 			const card = list.createEl('section', { cls: 'semantic-atlas-cluster' });
@@ -272,6 +280,8 @@ export class LandscapeView extends ItemView {
 				this.editName(head, title, c.id, c.name, c.manual);
 			});
 
+			const summary = summaries.get(c.id);
+			if (summary) card.createEl('p', { cls: 'semantic-atlas-cluster-summary', text: summary });
 			const facts = card.createEl('p', { cls: 'semantic-atlas-cluster-facts' });
 			facts.appendText(`${this.t('clusters.notes', { count: c.size })} · ${this.t('clusters.stability', { percent: Math.round(c.stability * 100) })}`);
 			const connectors = c.members.filter((id) => result.notes.get(id)?.role === 'connector').length;

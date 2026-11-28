@@ -42,6 +42,8 @@ export interface Axis {
 /** A cluster name given by hand, with the notes that identify its cluster. */
 export interface ManualName {
 	name: string;
+	/** One sentence describing the cluster (from a language model, accepted by the user). */
+	summary?: string;
 	/** Most central notes of the cluster when it was last analysed (paths). */
 	anchors: string[];
 }
@@ -70,12 +72,27 @@ export interface AnalysisSettings {
 	judged: Judgement[];
 }
 
+export type LlmProvider = 'off' | 'openai' | 'ollama';
+
+/** Optional language model, off by default. */
+export interface LlmSettings {
+	provider: LlmProvider;
+	/** Base address, e.g. https://api.openai.com/v1 or http://localhost:11434. */
+	baseUrl: string;
+	model: string;
+	/** Id of the API key in Obsidian's secret storage (the key itself is never in data.json). */
+	secretId: string;
+}
+
+export const DEFAULT_LLM_SETTINGS: Readonly<LlmSettings> = Object.freeze({ provider: 'off', baseUrl: '', model: '', secretId: '' });
+
 export interface SemanticAtlasSettings {
 	version: typeof SETTINGS_VERSION;
 	/** Show debug and warning messages in the developer console. */
 	debug: boolean;
 	index: IndexSettings;
 	analysis: AnalysisSettings;
+	llm: LlmSettings;
 }
 
 export const DEFAULT_INDEX_SETTINGS: Readonly<IndexSettings> = Object.freeze({
@@ -105,6 +122,7 @@ export const DEFAULT_SETTINGS: Readonly<SemanticAtlasSettings> = Object.freeze({
 	debug: false,
 	index: DEFAULT_INDEX_SETTINGS,
 	analysis: DEFAULT_ANALYSIS_SETTINGS,
+	llm: DEFAULT_LLM_SETTINGS,
 });
 
 export interface MigrationResult {
@@ -172,7 +190,12 @@ const normalizeAnalysis = (raw: unknown): AnalysisSettings => {
 	const names = Array.isArray(r.names)
 		? r.names
 				.filter((n): n is { name: string; anchors: unknown[] } => isRecord(n) && typeof n.name === 'string' && n.name !== '' && Array.isArray(n.anchors))
-				.map((n) => ({ name: n.name, anchors: n.anchors.filter((a): a is string => typeof a === 'string') }))
+				.map((n) => {
+					const out: ManualName = { name: n.name, anchors: n.anchors.filter((a): a is string => typeof a === 'string') };
+					const summary = (n as { summary?: unknown }).summary;
+					if (typeof summary === 'string' && summary !== '') out.summary = summary.slice(0, 300);
+					return out;
+				})
 				.filter((n) => n.anchors.length > 0)
 		: [];
 	return {
@@ -193,7 +216,20 @@ const normalize = (raw: Raw): SemanticAtlasSettings => ({
 	debug: typeof raw.debug === 'boolean' ? raw.debug : DEFAULT_SETTINGS.debug,
 	index: normalizeIndex(raw.index),
 	analysis: normalizeAnalysis(raw.analysis),
+	llm: normalizeLlm(raw.llm),
 });
+
+const PROVIDERS: readonly LlmProvider[] = ['off', 'openai', 'ollama'];
+
+const normalizeLlm = (raw: unknown): LlmSettings => {
+	const r = isRecord(raw) ? raw : {};
+	return {
+		provider: PROVIDERS.includes(r.provider as LlmProvider) ? (r.provider as LlmProvider) : 'off',
+		baseUrl: str(r.baseUrl, ''),
+		model: str(r.model, ''),
+		secretId: str(r.secretId, ''),
+	};
+};
 
 export function migrateSettings(stored: unknown): MigrationResult {
 	if (!isRecord(stored)) {

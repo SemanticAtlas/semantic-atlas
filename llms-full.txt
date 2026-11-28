@@ -29,7 +29,7 @@ Not yet published in the community directory. To try a development build, copy `
 
 | Capability | Current version | Planned |
 |---|---|---|
-| Network | Only to download the embedding model, **once, after you click and confirm**. The files come from `github.com` (release `granite-r2-q8_0-v1` of SemanticAtlas/semantic-atlas-models), which redirects to `release-assets.githubusercontent.com`. The address, size and license are shown first, the version is fixed, and each file's SHA-256 is checked. Nothing about your notes is sent. The model can also be imported from files, with no network at all. | Optional external providers (OpenAI-compatible endpoint, Ollama), off by default. |
+| Network | Only to download the embedding model, **once, after you click and confirm**. The files come from `github.com` (release `granite-r2-q8_0-v1` of SemanticAtlas/semantic-atlas-models), which redirects to `release-assets.githubusercontent.com`. The address, size and license are shown first, the version is fixed, and each file's SHA-256 is checked. Nothing about your notes is sent. The model can also be imported from files, with no network at all. **Optional language model, off by default**: if you configure one (an endpoint compatible with the OpenAI API, or Ollama on your computer), the titles of up to 25 central notes per cluster, your axis names and the cluster names already given are sent to the address you entered, only when you ask to name the clusters and after you saw exactly what is sent; no note content. | — |
 | File system | Reads notes through Obsidian (cached content and metadata cache). Writes only the plugin settings (`data.json`). The model and the index are kept in the app's IndexedDB on this device, outside the vault. Creates a note only when you open a note that does not exist yet from the link graph, as clicking an unresolved link does. Changes a note only when you press **Link** on a suggested link in the explorer: a link is added on a new line at the end of the note. | Reads notes through the Obsidian API; changes a note only after an explicit action of yours; optional index snapshot in a visible folder of the vault; index cache in IndexedDB on the device. Nothing outside the vault. |
 | Clipboard | Writes only when you click **Copy as links** in Related notes. Never reads it. | Writes only when you choose "copy" (list of links, context for an assistant). Never reads it. |
 | Other capabilities | WebAssembly (the Semantic Atlas engine and its embedding module, embedded in `main.js`), a background Web Worker for embeddings, IndexedDB, and a canvas for the link graph. | Web Workers and WebAssembly bundled in `main.js`; WebGL for maps. |
@@ -93,6 +93,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - index settings (version 2, migrated): title weight, passage length, excluded folders and tags, code blocks, mobile;
   - status bar progress;
   - tested in Obsidian 1.15.1 with 516 notes.
+- Optional language model, off by default (OpenAI-compatible endpoint or Ollama; API key in Obsidian's secret storage): command "Name the clusters with the language model" shows what is sent (titles only) and where, then the proposed names and descriptions, applied only when kept ticked. Uses @semanticatlas/core 0.10.0.
 - Structure tab in the landscape: agreement of clusters, link communities, folders and main tags (AMI, ARI), links against degree-preserving random graphs, clusters without links, scattered folders, notes far from their folder. Uses @semanticatlas/core 0.9.0.
 - Free physics in the explorer: live force simulation in a background worker (stops at rest and when hidden; stable state only with reduced motion), starting from and anchored to a projection, with link and meaning springs, cluster cohesion, anchoring, collision, halos and a forces panel (reheat, freeze, reset); drag notes, Shift or long press to pin; click highlights neighbours; cluster names highlight, centre and open their sub-map. Uses @semanticatlas/core 0.8.0 and @semanticatlas/engine 0.5.0.
 - Explorer view (commands "Open the explorer" and "Open in the explorer, centred on this note", see `docs/EXPLORER.md`): notes placed by meaning with t-SNE (default), UMAP or PaCMAP, warm-started and aligned on the previous map, with the measured quality of the map (trustworthiness, continuity, neighbours kept) and a reading warning, colour by cluster, folder, main tag, role, bridge, isolation, precursor, recent activity, date, relevance or page rank (missing values in grey), size by links, page rank, centrality or recent activity, links by kind, interactive legend, card of the selected note, drift through the closest notes (0.1 to 10 s per step, path copied as links), sub-maps of a cluster, folder, main tag, the notes shown or a drift path (20 to 2,000 notes, own clusters and suggestions, trail of levels). Suggested links with their reasons (similarity, shared words, common neighbours, shared tags, closest passages) and three actions (link, not related, ignore), remembered in the settings; the score is checked on the vault's own links and combined with shared neighbours and tags only when that wins. Uses @semanticatlas/core 0.7.0 and @semanticatlas/engine 0.4.0.
@@ -135,6 +136,8 @@ This page describes the code as it is. The target architecture is in [SPEC.md, s
 | `src/analysis/snapshot.ts`, `quality.ts`, `tables.ts`, `docs.ts` | Snapshot of an analysis and names given by hand, quality report, tables over time and against axes, text used for names | no |
 | `src/analysis/service.ts` | Runs the analysis in its worker after indexing, keeps the result and snapshot, renames clusters, embeds the axes | yes |
 | `src/views/landscape.ts` | Landscape view: map, clusters, over time, axes, quality panel | yes |
+| `src/llm/client.ts` | Requests to the optional language model (OpenAI-compatible or Ollama) and reading of the answer | no |
+| `src/views/llm-modal.ts` | Consent and proposals of the language model's cluster names | yes |
 | `src/explorer/submap.ts` | Notes of a sub-map (cluster, folder, tag, notes shown, drift path; 20 to 2,000) | no |
 | `src/explorer/variables.ts` | Values of "Colour by" and "Size by" for each note, shared words of two notes | no |
 | `src/views/explorer.ts` | Explorer view: map, card, suggested links and their actions, drift | yes |
@@ -146,7 +149,7 @@ The link graph uses `RelationsView` from `@semanticatlas/core`. The engine's Web
 ## Settings format (`data.json`)
 
 ```json
-{ "version": 3, "debug": false, "index": { "enabled": false, "onMobile": false, "titleWeight": 0.2, "maxChunkTokens": 256, "overlapTokens": 32, "minTokens": 8, "excludeFolders": [], "excludeTags": [], "includeCode": false, "dateProperty": "", "workers": 1 }, "analysis": { "resolution": 1, "axes": [{ "name": "Music", "description": "instruments, jazz, concerts" }], "names": [{ "name": "My name", "anchors": ["Music/Jazz.md", "Music/Bebop.md"] }], "dateSource": "modified" } }
+{ "version": 3, "debug": false, "index": { "enabled": false, "onMobile": false, "titleWeight": 0.2, "maxChunkTokens": 256, "overlapTokens": 32, "minTokens": 8, "excludeFolders": [], "excludeTags": [], "includeCode": false, "dateProperty": "", "workers": 1 }, "analysis": { "resolution": 1, "axes": [{ "name": "Music", "description": "instruments, jazz, concerts" }], "names": [{ "name": "My name", "anchors": ["Music/Jazz.md", "Music/Bebop.md"] }], "dateSource": "modified", "judged": [] }, "llm": { "provider": "off", "baseUrl": "", "model": "", "secretId": "" } }
 ```
 
 - `version` (integer): schema version. Missing means version 0, migrated to 1 with the fields kept; version 1 is migrated to 2 by adding `index` with its defaults, and version 2 to 3 by adding `analysis`. `analysis.names` holds the names given by hand, each with the paths of the most central notes of its cluster (cluster identifiers are local to a device).
@@ -280,6 +283,16 @@ Clusters are named by their most distinctive words (class-based TF-IDF on titles
 A cluster keeps its identifier, colour and keyword name from one analysis to the next as long as it keeps most of its notes (at least 60 % in common).
 
 A name given by hand is saved in the plugin's settings with the five most central notes of its cluster (its anchors), so it follows the vault on your other devices and survives clearing the data. After each analysis, it goes to the cluster that holds most of its anchors, and the anchors are updated. It is dropped when its anchors end up spread over several clusters (the theme split), or when two named clusters merge (the name with more anchors in the merged cluster stays).
+
+## Names from a language model (optional)
+
+Off by default. In the settings, under **Language model (optional)**, choose an endpoint compatible with the OpenAI chat API (its address, model and API key; the key is kept in Obsidian's secret storage, never in the plugin's settings file) or Ollama on your computer.
+
+Then **Name the clusters with the language model** (command, or the button of the **Clusters** tab):
+
+1. A dialog shows where the request goes, which model, and exactly what is sent: the titles of up to 25 central notes of each cluster, your interest axes and the names already given. No content of your notes is sent.
+2. After you press **Send**, the proposed names (2 to 5 words) and a one-sentence description are listed. Answers that do not follow the expected format are left out; the keyword names stay for those clusters.
+3. Only the names you keep ticked are applied, as names given by hand (with their description, shown on the cluster's card).
 
 ## How it works
 

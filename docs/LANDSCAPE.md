@@ -41,6 +41,16 @@ A cluster keeps its identifier, colour and keyword name from one analysis to the
 
 A name given by hand is saved in the plugin's settings with the five most central notes of its cluster (its anchors), so it follows the vault on your other devices and survives clearing the data. After each analysis, it goes to the cluster that holds most of its anchors, and the anchors are updated. It is dropped when its anchors end up spread over several clusters (the theme split), or when two named clusters merge (the name with more anchors in the merged cluster stays).
 
+## Names from a language model (optional)
+
+Off by default. In the settings, under **Language model (optional)**, choose an endpoint compatible with the OpenAI chat API (its address, model and API key; the key is kept in Obsidian's secret storage, never in the plugin's settings file) or Ollama on your computer.
+
+Then **Name the clusters with the language model** (command, or the button of the **Clusters** tab):
+
+1. A dialog shows where the request goes, which model, and exactly what is sent: the titles of up to 25 central notes of each cluster, your interest axes and the names already given. No content of your notes is sent.
+2. After you press **Send**, the proposed names (2 to 5 words) and a one-sentence description are listed. Answers that do not follow the expected format are left out; the keyword names stay for those clusters.
+3. Only the names you keep ticked are applied, as names given by hand (with their description, shown on the cluster's card).
+
 ## How it works
 
 The analysis runs in a background worker, with the Semantic Atlas engine (WebAssembly):
