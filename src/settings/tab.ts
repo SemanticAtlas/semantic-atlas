@@ -1,4 +1,5 @@
-import { App, Notice, PluginSettingTab, SecretComponent, Setting } from 'obsidian';
+import { App, Notice, Platform, PluginSettingTab, SecretComponent, Setting } from 'obsidian';
+import { DEFAULT_MODEL, MODELS, type ModelSpec } from '@semanticatlas/core';
 import type SemanticAtlasPlugin from '../main';
 import type { AnalysisSettings, Axis, DateSource, IndexSettings, LlmProvider, LlmSettings } from './schema';
 
@@ -230,6 +231,24 @@ export class SemanticAtlasSettingTab extends PluginSettingTab {
 						this.display();
 					}),
 			);
+		new Setting(el)
+			.setName(t('settings.model.name'))
+			.setDesc(t('settings.model.desc'))
+			.addDropdown((dropdown) => {
+				for (const [id, spec] of Object.entries<ModelSpec>(MODELS)) {
+					if (Platform.isMobile && spec.desktopOnly) continue;
+					dropdown.addOption(id, t(id === DEFAULT_MODEL ? 'settings.model.default' : 'settings.model.quality', { mb: Math.round(spec.totalBytes / 1e6) }));
+				}
+				dropdown
+					.setValue(plugin.settings.index.model)
+					.setDisabled(readOnly)
+					.onChange(async (value) => {
+						await update({ model: value }, false);
+						// Another model: its files may have to be downloaded (asked first), then everything is indexed again.
+						if (plugin.settings.index.enabled) await plugin.setUpIndex();
+						this.display();
+					});
+			});
 		new Setting(el)
 			.setName(t('settings.onMobile.name'))
 			.setDesc(t('settings.onMobile.desc'))

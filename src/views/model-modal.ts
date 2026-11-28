@@ -36,8 +36,11 @@ export class ModelModal extends Modal {
 		row(t('model.name'), (td) => td.createEl('a', { text: spec.name, href: spec.sourceUrl }));
 		row(t('model.license'), (td) => td.createEl('a', { text: spec.license, href: spec.licenseUrl }));
 		row(t('model.size'), (td) => td.setText(t('model.sizeValue', { mb: mb(spec.totalBytes) })));
-		const release = spec.assets.weights.url.replace(/\/download\/([^/]+)\/.*$/, '/tag/$1');
-		row(t('model.from'), (td) => td.createEl('a', { text: new URL(release).host + new URL(release).pathname, href: release }));
+		// A release of SemanticAtlas/semantic-atlas-models, or a repository of Hugging Face pinned by commit.
+		const url = spec.assets.weights.url;
+		const from = url.includes('/releases/download/') ? url.replace(/\/download\/([^/]+)\/.*$/, '/tag/$1') : url.replace(/\/resolve\/([0-9a-f]{8})[0-9a-f]*\/.*$/, '/tree/$1');
+		row(t('model.from'), (td) => td.createEl('a', { text: new URL(from).host + new URL(from).pathname, href: from }));
+		if (spec.desktopOnly) contentEl.createEl('p', { cls: 'semantic-atlas-warning', text: t('model.slow') });
 		contentEl.createEl('p', { cls: 'setting-item-description', text: t('model.storage') });
 
 		const progress = contentEl.createEl('progress', { cls: 'semantic-atlas-progress' });

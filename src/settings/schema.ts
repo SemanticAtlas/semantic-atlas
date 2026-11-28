@@ -6,6 +6,8 @@
  * downgrade does not destroy settings written by a later release.
  */
 
+import { DEFAULT_MODEL, MODELS } from '@semanticatlas/core';
+
 export const SETTINGS_VERSION = 3;
 
 export interface IndexSettings {
@@ -31,6 +33,8 @@ export interface IndexSettings {
 	dateProperty: string;
 	/** Embedding workers (1 to 4); each holds a copy of the model (about 130 MB). */
 	workers: number;
+	/** Embedding model (see the core's MODELS); a desktop-only model falls back to the default on phones. */
+	model: string;
 	/** Write a snapshot of the index into the vault, for phones and tablets (off by default). */
 	share: boolean;
 	/** Folder of the snapshot, visible in the vault. */
@@ -111,6 +115,7 @@ export const DEFAULT_INDEX_SETTINGS: Readonly<IndexSettings> = Object.freeze({
 	includeCode: false,
 	dateProperty: '',
 	workers: 1,
+	model: DEFAULT_MODEL,
 	share: false,
 	shareFolder: 'Semantic Atlas',
 });
@@ -181,6 +186,7 @@ const normalizeIndex = (raw: unknown): IndexSettings => {
 		includeCode: bool(r.includeCode, d.includeCode),
 		dateProperty: str(r.dateProperty, d.dateProperty),
 		workers: num(r.workers, d.workers, 1, 4),
+		model: typeof r.model === 'string' && r.model in MODELS ? r.model : d.model,
 		share: bool(r.share, d.share),
 		shareFolder: str(r.shareFolder, d.shareFolder).replace(/^\/+|\/+$/g, '') || d.shareFolder,
 	};

@@ -85,7 +85,8 @@ export class IndexingService {
 	private client: EmbeddingClient | null = null;
 	private worker: Worker | null = null;
 	private workerUrl: string | null = null;
-	private readonly spec: ModelSpec = MODELS[DEFAULT_MODEL];
+	/** The model in use: the one chosen in the settings (the default one on phones for a desktop-only model). */
+	private spec: ModelSpec = MODELS[DEFAULT_MODEL];
 	/** Centred vectors (per-language centring, decision D14), rebuilt from the raw ones when needed. */
 	private noteIndex = new VectorIndex(this.spec.dims);
 	private chunkIndex = new VectorIndex(this.spec.dims);
@@ -159,8 +160,30 @@ export class IndexingService {
 
 	// ---- life cycle -------------------------------------------------------------------------
 
+	/** The model chosen in the settings, usable on this device. */
+	private chosenSpec(): ModelSpec {
+		const chosen = (MODELS as Record<string, ModelSpec>)[this.settings().model] ?? MODELS[DEFAULT_MODEL];
+		return Platform.isMobile && chosen.desktopOnly ? MODELS[DEFAULT_MODEL] : chosen;
+	}
+
+	/**
+	 * Follows a change of model in the settings: stops the index built with the previous one, so
+	 * that `hasModel`, the download and `start` concern the model now chosen.
+	 */
+	async useChosenModel(): Promise<void> {
+		const chosen = this.chosenSpec();
+		if (chosen.id === this.spec.id) return;
+		await this.stop();
+		this.spec = chosen;
+		this.noteIndex = new VectorIndex(chosen.dims);
+		this.chunkIndex = new VectorIndex(chosen.dims);
+		this.centring = new LanguageCentring(chosen.dims);
+		this.set({ phase: 'no-model', message: '' });
+	}
+
 	/** Starts (or restarts) the index according to the settings. */
 	async start(): Promise<void> {
+		this.spec = this.chosenSpec();
 		await this.stop();
 		this.stopped = false;
 		if (!this.allowedHere()) {
@@ -320,6 +343,7 @@ export class IndexingService {
 				prefix: this.spec.prefix,
 				chunk: { maxTokens: s.maxChunkTokens, overlapTokens: s.overlapTokens, minTokens: s.minTokens, excludeKinds: s.includeCode ? ['query'] : ['code', 'query'] },
 				titleWeight: s.titleWeight,
+				...(this.spec.outputDims !== undefined ? { outputDims: this.spec.outputDims } : {}),
 			},
 			[weights.buffer, wasm.buffer],
 		);
@@ -652,6 +676,10 @@ export class IndexingService {
 			const { notes } = decodeSnapshot(manifest, (name) => texts.get(name) ?? null);
 			if (this.stopped) return false;
 			this.readOnly = true;
+			// The vectors are those of the model that wrote the snapshot.
+			const snapshotSpec = (MODELS as Record<string, ModelSpec>)[meta.modelId];
+			if (snapshotSpec && snapshotSpec.dims === meta.dims) this.spec = snapshotSpec;
+			this.centring = new LanguageCentring(meta.dims);
 			for (const n of notes) {
 				this.raw.set(n.id, n.vector);
 				this.chunks.set(n.id, []);

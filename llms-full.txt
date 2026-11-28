@@ -29,7 +29,7 @@ Not yet published in the community directory. To try a development build, copy `
 
 | Capability | Current version | Planned |
 |---|---|---|
-| Network | Only to download the embedding model, **once, after you click and confirm**. The files come from `github.com` (release `granite-r2-q8_0-v1` of SemanticAtlas/semantic-atlas-models), which redirects to `release-assets.githubusercontent.com`. The address, size and license are shown first, the version is fixed, and each file's SHA-256 is checked. Nothing about your notes is sent. The model can also be imported from files, with no network at all. **Optional language model, off by default**: if you configure one (an endpoint compatible with the OpenAI API, or Ollama on your computer), the titles of up to 25 central notes per cluster, your axis names and the cluster names already given are sent to the address you entered, only when you ask to name the clusters and after you saw exactly what is sent; no note content. | — |
+| Network | Only to download the embedding model, **once, after you click and confirm**. The files come from `github.com` (release `granite-r2-q8_0-v1` of SemanticAtlas/semantic-atlas-models), which redirects to `release-assets.githubusercontent.com`. If you choose the optional **Qwen3** model in the settings (computers only), its official files come instead from `huggingface.co` (Qwen/Qwen3-Embedding-0.6B and its GGUF, at a fixed commit), which redirects to `*.cdn.hf.co`. The address, size and license are shown first, the version is fixed, and each file's SHA-256 is checked. Nothing about your notes is sent. The model can also be imported from files, with no network at all. **Optional language model, off by default**: if you configure one (an endpoint compatible with the OpenAI API, or Ollama on your computer), the titles of up to 25 central notes per cluster, your axis names and the cluster names already given are sent to the address you entered, only when you ask to name the clusters and after you saw exactly what is sent; no note content. | — |
 | File system | Reads notes through Obsidian (cached content and metadata cache). Writes only the plugin settings (`data.json`). The model and the index are kept in the app's IndexedDB on this device, outside the vault. Creates a note only when you open a note that does not exist yet from the link graph, as clicking an unresolved link does. Changes a note only when you press **Link** on a suggested link in the explorer: a link is added on a new line at the end of the note. If you turn on **Share the index with my phones and tablets** (off by default), writes JSON files of note vectors (no text) into one visible folder of the vault (**Semantic Atlas** by default), and nothing else. | Reads notes through the Obsidian API; changes a note only after an explicit action of yours; optional index snapshot in a visible folder of the vault; index cache in IndexedDB on the device. Nothing outside the vault. |
 | Clipboard | Writes only when you click **Copy as links** in Related notes. Never reads it. | Writes only when you choose "copy" (list of links, context for an assistant). Never reads it. |
 | Other capabilities | WebAssembly (the Semantic Atlas engine and its embedding module, embedded in `main.js`), a background Web Worker for embeddings, IndexedDB, and a canvas for the link graph. | Web Workers and WebAssembly bundled in `main.js`; WebGL for maps. |
@@ -42,7 +42,7 @@ Bundled in `main.js`:
 - [@huggingface/tokenizers](https://github.com/huggingface/tokenizers.js) (Apache-2.0).
 - [MiniSearch](https://github.com/lucaong/minisearch) (MIT).
 
-Downloaded on request: [granite-embedding-97m-multilingual-r2](https://huggingface.co/ibm-granite/granite-embedding-97m-multilingual-r2), Copyright IBM Corp., Apache-2.0. It is converted to GGUF Q8_0 by Semantic Atlas; see the release's NOTICE.
+Downloaded on request: [granite-embedding-97m-multilingual-r2](https://huggingface.co/ibm-granite/granite-embedding-97m-multilingual-r2), Copyright IBM Corp., Apache-2.0. It is converted to GGUF Q8_0 by Semantic Atlas; see the release's NOTICE. Optional, downloaded on request on computers: [Qwen3-Embedding-0.6B](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B), Qwen, Apache-2.0, official GGUF Q8_0 file, not modified nor republished.
 
 ## Privacy
 
@@ -93,6 +93,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - index settings (version 2, migrated): title weight, passage length, excluded folders and tags, code blocks, mobile;
   - status bar progress;
   - tested in Obsidian 1.15.1 with 516 notes.
+- Choice of the embedding model (setting "Embedding model", decision D14): granite stays the default; Qwen3-Embedding-0.6B is offered on computers as a higher-quality, slow option (topic purity 0.731 against 0.705, search across languages 0.912 against 0.854; about 50 minutes for 500 notes, 650.6 MB from Hugging Face at a fixed commit, SHA-256 checked). Changing the model indexes the vault again after the download dialog, which shows the Hugging Face source and the cost. Uses @semanticatlas/core 0.16.0 and @semanticatlas/engine 0.7.0.
 - Per-language centring of the note vectors (decision D14): neighbours, search, landscape and explorer follow topics across French and English rather than the language (topic purity of the 10 closest notes 0.663 → 0.687 on the test vault); nothing is indexed again. Uses @semanticatlas/core 0.15.0.
 - Explorer in 3D (view "Space (3D)"): t-SNE, UMAP and PaCMAP in three dimensions drawn with WebGL 2, orbit, pan, zoom and keyboard flight, cluster names facing the camera and fading with distance, card, drift and sub-maps, and the free physics in 3D; a message when WebGL 2 is missing. Link graph: disconnected groups no longer leave empty space. Uses @semanticatlas/core 0.12.0 and @semanticatlas/engine 0.6.0.
 - Phones and tablets: a computer can share a snapshot of the index (note vectors in 8-bit precision, JSON shards of at most 4 MB in a visible folder of the vault, off by default); a device without the model reads it read-only (related notes, landscape, explorer, search by words widened by meaning). Explorer on mobile: no halo by default, fewer links drawn.
@@ -412,6 +413,21 @@ The semantic index finds notes by their meaning, in French and English alike. It
 
 Nothing is downloaded before you click. The model is never updated silently: a new model can only come with a new version of the plugin, and you choose whether to download it.
 
+## Choose the model
+
+The setting **Embedding model** offers two models. Changing it indexes the vault again with the new model, after the same download dialog; the files of the other model stay on the device until you clear the data of the plugin.
+
+| Model | Download | Speed (500 notes, one core) | Memory | Where |
+|---|--:|--:|--:|---|
+| **granite-embedding-97m-multilingual-r2** (IBM, Apache-2.0), default | 128.9 MB | about 4 minutes | about 120 MB | computers, phones and tablets |
+| **Qwen3-Embedding-0.6B** (Qwen, Apache-2.0), higher quality | 650.6 MB | about 50 minutes | about 660 MB | computers only |
+
+Qwen3 gives better maps and search across languages: on the S2 test set, with per-language centring, topic purity of the 10 closest notes 0.731 against 0.705 for granite, title search across French and English 0.912 against 0.854, translations alike. It is about 14 times slower, so it suits a vault you index once and then follow note by note. Its vectors are cut to their first 512 dimensions (the model is trained for it). Queries carry the model's retrieval instruction; notes none.
+
+Qwen3's files are the official ones, downloaded from [Hugging Face](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF) at a fixed commit (`370f27d7` for the GGUF Q8_0 weights, `97b0c614` for the tokenizer and configuration), which redirects to its CDN (`*.cdn.hf.co`); each file's SHA-256 is checked, as for granite. **Import files…** accepts the same three files: `Qwen3-Embedding-0.6B-Q8_0.gguf`, `tokenizer.json` and `config.json`.
+
+On a phone or tablet, Qwen3 is not offered and granite is used. A snapshot of the index shared by a computer keeps the model it was made with: the phone reads it whatever its own setting.
+
 ## Use it
 
 | Command | What it does |
@@ -449,7 +465,7 @@ The score is the cosine similarity between notes. It ranks the results of one no
 
 ## Limits of this version
 
-- Indexing a large vault takes time: about 2 notes per second, so 20,000 notes take hours. It runs in the background and can be paused.
+- Indexing a large vault takes time: about 2 notes per second with granite, so 20,000 notes take hours; Qwen3 is about 14 times slower, in one thread. It runs in the background and can be paused.
 - **Mobile**: off by default (memory and battery). The index of a desktop is not shared with the phone yet.
 - **Related notes view**: pinning or hiding a result is not available yet.
 - **Search**: no stemming yet.

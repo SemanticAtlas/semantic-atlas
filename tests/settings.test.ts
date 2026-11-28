@@ -129,6 +129,12 @@ describe('settings version 3 (analysis, axes, names)', () => {
 		expect(migrateSettings({ ...DEFAULT_SETTINGS, analysis: { resolution: 1 } }).settings.analysis.judged).toEqual([]);
 	});
 
+	it('keeps a known embedding model, and falls back to the default one otherwise', () => {
+		expect(migrateSettings({}).settings.index.model).toBe('granite-r2-q8_0');
+		expect(migrateSettings({ ...DEFAULT_SETTINGS, index: { ...DEFAULT_SETTINGS.index, model: 'qwen3-0.6b-q8_0' } }).settings.index.model).toBe('qwen3-0.6b-q8_0');
+		expect(migrateSettings({ ...DEFAULT_SETTINGS, index: { ...DEFAULT_SETTINGS.index, model: 'gpt-9' } }).settings.index.model).toBe('granite-r2-q8_0');
+	});
+
 	it('repairs an unknown date source and an out-of-range resolution', () => {
 		const { settings } = migrateSettings({ ...DEFAULT_SETTINGS, analysis: { ...DEFAULT_SETTINGS.analysis, dateSource: 'moon', resolution: 99 } });
 		expect(settings.analysis.dateSource).toBe(DEFAULT_SETTINGS.analysis.dateSource);

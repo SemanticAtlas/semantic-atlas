@@ -219,6 +219,7 @@ export default class SemanticAtlasPlugin extends Plugin {
 				await this.saveSettings();
 			}
 		};
+		await this.index.useChosenModel();
 		if (await this.index.hasModel()) {
 			await enable();
 			await this.index.start();
