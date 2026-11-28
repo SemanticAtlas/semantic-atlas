@@ -386,6 +386,7 @@ export const en = {
 	"explorer.spaceCanvas": "Space of the notes by meaning in three dimensions. Drag to turn, Shift-drag to move, wheel to zoom; on the keyboard, arrows turn it and letter keys fly through it (see the documentation).",
 	"explorer.noWebgl": "This device cannot draw in 3D (WebGL 2 is not available). Use the map in 2D.",
 	"landscape.notReadyMobile": "The semantic index is off on this device. In the settings, share the index from a computer, or turn on indexing on phones and tablets.",
+	"explorer.physicsLine3d": "Free physics in 3D, anchored to the {method} map in three dimensions.",
 } as const;
 
 export type MessageKey = keyof typeof en;

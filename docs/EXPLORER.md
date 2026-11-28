@@ -20,7 +20,8 @@ Changing the layout moves the notes smoothly (instantly with reduced motion). Un
 
 - Drag to turn around, Shift-drag (or right-drag) to move, wheel to zoom.
 - On the keyboard (click the space first): arrows turn; W and S fly forward and back, A and D left and right, Q and E down and up; + and − zoom; 0 shows everything; N and P select the next and previous note; Enter opens it.
-- It needs WebGL 2; without it, a message suggests the map in 2D. The free physics in 3D comes later.
+- **Free physics** works in 3D too, with the same forces panel (anchored to the projection in three dimensions). Notes cannot be dragged in 3D: dragging turns the view.
+- It needs WebGL 2; without it, a message suggests the map in 2D.
 
 3D is a way to explore: depth hides notes behind others and distances are seen in perspective. The measured quality of the map is shown as in 2D.
 
@@ -73,4 +74,4 @@ Your decisions are saved in the plugin's settings (they follow renamed notes) an
 
 ## Not yet
 
-Bringing small isolated groups closer and spreading overlapping notes (post-processing of the projections), WebGL for the 2D map above 2,000 notes and the free physics in 3D come later.
+Bringing small isolated groups closer and spreading overlapping notes (post-processing of the projections), and WebGL for the 2D map above 2,000 notes come later.

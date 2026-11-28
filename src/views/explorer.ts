@@ -100,6 +100,12 @@ const SLIDERS: readonly [keyof PhysicsState, number, number, number][] = [
 const EDGE_SETTINGS: readonly (keyof PhysicsState)[] = ['links', 'semantic', 'semanticCentile'];
 
 type Mode = '2d' | '3d';
+/** Positions of the notes; `z` in 3D. */
+interface Pos {
+	x: Float32Array;
+	y: Float32Array;
+	z?: Float32Array;
+}
 
 interface ExplorerState extends Record<string, unknown> {
 	/** Map (2D) or space (3D). */
@@ -147,8 +153,8 @@ export class ExplorerLeafView extends ItemView {
 	private physicsUrl: string | null = null;
 	/** What the running simulation was started for, and its last positions. */
 	private physicsFor: { result: AnalysisResult; ids: string[] } | null = null;
-	private physicsPos: { x: Float32Array; y: Float32Array } | null = null;
-	private physicsAnchors: { x: Float32Array; y: Float32Array } | null = null;
+	private physicsPos: Pos | null = null;
+	private physicsAnchors: Pos | null = null;
 	private fitOnFrame = false;
 	/** Fit the camera after the next map update (a new level). */
 	private fitNext = false;
@@ -461,7 +467,7 @@ export class ExplorerLeafView extends ItemView {
 			this.save();
 			this.switchMode();
 		});
-		select(this.t('explorer.layout'), this.state.layout, this.state.mode === '3d' ? LAYOUTS.filter((l) => PROJECTIONS.includes(l as ProjectionMethod)) : LAYOUTS, (o) => this.t(`explorer.layout.${o}`), (v) => {
+		select(this.t('explorer.layout'), this.state.layout, this.state.mode === '3d' ? LAYOUTS.filter((l) => l !== 'landscape') : LAYOUTS, (o) => this.t(`explorer.layout.${o}`), (v) => {
 			this.state.layout = v;
 			this.save();
 			void this.changeLayout();
@@ -612,10 +618,9 @@ export class ExplorerLeafView extends ItemView {
 
 	private switchMode(): void {
 		const three = this.state.mode === '3d';
-		if (three) {
-			this.stopPhysics();
-			if (!PROJECTIONS.includes(this.state.layout as ProjectionMethod)) this.state.layout = 'tsne';
-		}
+		// The simulation restarts in the new number of dimensions.
+		this.stopPhysics();
+		if (three && this.state.layout === 'landscape') this.state.layout = 'tsne';
 		this.mapHost?.toggle(!three);
 		this.spaceHost?.toggle(three);
 		this.updateDragging();
@@ -626,12 +631,17 @@ export class ExplorerLeafView extends ItemView {
 	}
 
 	/** 3D positions: the chosen projection in three dimensions, once per level and analysis. */
-	private async positions3d(result: AnalysisResult, ids: string[]): Promise<{ x: Float32Array; y: Float32Array; z: Float32Array } | null> {
+	private async positions3d(result: AnalysisResult, ids: string[]): Promise<Pos | null> {
+		if (this.state.layout === 'physics') return this.physicsPositions(result, ids, 3);
 		const method = PROJECTIONS.includes(this.state.layout as ProjectionMethod) ? (this.state.layout as ProjectionMethod) : 'tsne';
+		return this.projection3d(result, ids, method, true);
+	}
+
+	private async projection3d(result: AnalysisResult, ids: string[], method: ProjectionMethod, show: boolean): Promise<ProjectionResult | null> {
 		const key = `${this.levelKey(method)}|3d`;
 		const cached = this.projections.get(key);
 		if (cached?.result === result && cached.ids.length === ids.length && cached.ids.every((id, i) => id === ids[i])) {
-			this.showQuality(cached.projection);
+			if (show) this.showQuality(cached.projection);
 			return cached.projection;
 		}
 		const previous = cached ? new Map(cached.ids.map((id, i) => [id, [cached.projection.x[i]!, cached.projection.y[i]!, cached.projection.z[i]!]])) : undefined;
@@ -640,7 +650,8 @@ export class ExplorerLeafView extends ItemView {
 			const projection = await this.plugin.analysis.project(ids, method, previous, 3);
 			if (projection.skipped) return null;
 			this.projections.set(key, { ids, result, projection });
-			this.showQuality(projection);
+			if (show) this.showQuality(projection);
+			else this.showQuality(null);
 			return projection;
 		} catch (error) {
 			this.plugin.log.error(`projection: ${error instanceof Error ? error.message : String(error)}`);
@@ -649,7 +660,7 @@ export class ExplorerLeafView extends ItemView {
 		}
 	}
 
-	private renderSpace(result: AnalysisResult, ids: string[], colours: string[], size: number[], edges: ExplorerEdge[], pos: { x: Float32Array; y: Float32Array; z: Float32Array } | null): void {
+	private renderSpace(result: AnalysisResult, ids: string[], colours: string[], size: number[], edges: ExplorerEdge[], pos: Pos | null): void {
 		if (!this.spaceHost) return;
 		if (!this.space) {
 			const t = this.plugin.t;
@@ -671,7 +682,7 @@ export class ExplorerLeafView extends ItemView {
 		}
 		const index = new Map(ids.map((id, i) => [id, i]));
 		this.space.setData({
-			nodes: ids.map((id, i) => ({ id, label: this.label(id), x: pos ? pos.x[i]! : 0, y: pos ? pos.y[i]! : 0, z: pos ? pos.z[i]! : 0, colour: colours[i]!, size: size[i]! })),
+			nodes: ids.map((id, i) => ({ id, label: this.label(id), x: pos ? pos.x[i]! : 0, y: pos ? pos.y[i]! : 0, z: pos?.z ? pos.z[i]! : 0, colour: colours[i]!, size: size[i]! })),
 			edges: edges.filter((e) => this.state.edges.includes(e.kind)).map((e) => ({ a: e.a, b: e.b })),
 			areas:
 				this.state.colourBy === 'cluster'
@@ -733,7 +744,9 @@ export class ExplorerLeafView extends ItemView {
 	/** Moves the notes to the chosen layout, animated. */
 	private async changeLayout(): Promise<void> {
 		if (this.state.mode === '3d') {
+			if (this.state.layout !== 'physics') this.stopPhysics();
 			this.renderMap();
+			this.renderSide();
 			return;
 		}
 		const result = this.current();
@@ -775,6 +788,17 @@ export class ExplorerLeafView extends ItemView {
 			const client = new PhysicsClient(new Worker(this.physicsUrl));
 			client.onFrame((frame) => {
 				if (this.state.layout !== 'physics' || !this.physicsFor || frame.x.length !== this.ids.length) return;
+				if (frame.z) {
+					if (this.state.mode !== '3d') return;
+					this.physicsPos = { x: frame.x, y: frame.y, z: frame.z };
+					this.space?.setLivePositions(frame.x, frame.y, frame.z);
+					if (this.fitOnFrame) {
+						this.fitOnFrame = false;
+						this.space?.fitAll();
+					}
+					return;
+				}
+				if (this.state.mode !== '2d') return;
 				this.physicsPos = { x: frame.x, y: frame.y };
 				this.explorer?.setLivePositions(frame.x, frame.y);
 				if (this.fitOnFrame) {
@@ -793,43 +817,57 @@ export class ExplorerLeafView extends ItemView {
 	}
 
 	/** Projection positions scaled to the physics (about `linkDistance × √n × 1.5` wide), centred. */
-	private scaled(p: { x: Float32Array; y: Float32Array }): { x: Float32Array; y: Float32Array } {
+	private scaled(p: Pos): Pos {
 		const n = p.x.length;
-		let minX = Infinity;
-		let maxX = -Infinity;
-		let minY = Infinity;
-		let maxY = -Infinity;
-		for (let i = 0; i < n; i++) {
-			minX = Math.min(minX, p.x[i]!);
-			maxX = Math.max(maxX, p.x[i]!);
-			minY = Math.min(minY, p.y[i]!);
-			maxY = Math.max(maxY, p.y[i]!);
-		}
-		const span = Math.max(maxX - minX, maxY - minY, 1e-6);
-		const k = (this.state.physics.linkDistance * Math.sqrt(n) * 1.5) / span;
-		const cx = (minX + maxX) / 2;
-		const cy = (minY + maxY) / 2;
-		return { x: Float32Array.from(p.x, (v) => (v - cx) * k), y: Float32Array.from(p.y, (v) => (v - cy) * k) };
+		const range = (a: Float32Array): [number, number] => {
+			let lo = Infinity;
+			let hi = -Infinity;
+			for (const v of a) {
+				lo = Math.min(lo, v);
+				hi = Math.max(hi, v);
+			}
+			return [lo, hi];
+		};
+		const rx = range(p.x);
+		const ry = range(p.y);
+		const rz = p.z ? range(p.z) : null;
+		const span = Math.max(rx[1] - rx[0], ry[1] - ry[0], rz ? rz[1] - rz[0] : 0, 1e-6);
+		// In 3D the notes fill a volume: a smaller spread per axis.
+		const k = (this.state.physics.linkDistance * (p.z ? Math.cbrt(n) * 2 : Math.sqrt(n) * 1.5)) / span;
+		const scale = (a: Float32Array, r: [number, number]): Float32Array => Float32Array.from(a, (v) => (v - (r[0] + r[1]) / 2) * k);
+		const out: Pos = { x: scale(p.x, rx), y: scale(p.y, ry) };
+		if (p.z && rz) out.z = scale(p.z, rz);
+		return out;
 	}
 
-	private async physicsPositions(result: AnalysisResult, ids: string[]): Promise<{ x: Float32Array; y: Float32Array } | null> {
+	/** Anchors of the free physics: the chosen projection (2D or 3D), scaled. */
+	private async anchorsFor(result: AnalysisResult, ids: string[], dims: 2 | 3): Promise<Pos> {
+		const method = this.state.physics.anchorTo;
+		const projection = dims === 3 ? await this.projection3d(result, ids, method, false) : await this.projectionFor(result, ids, method, false);
+		const base: Pos = projection ?? { x: Float32Array.from(ids, (id) => result.notes.get(id)!.x), y: Float32Array.from(ids, (id) => result.notes.get(id)!.y) };
+		if (dims === 3) base.z = projection?.z.length ? projection.z : new Float32Array(ids.length);
+		return this.scaled(dims === 3 ? base : { x: base.x, y: base.y });
+	}
+
+	private async physicsPositions(result: AnalysisResult, ids: string[], dims: 2 | 3 = 2): Promise<Pos | null> {
 		const same = this.physicsFor?.result === result && this.physicsFor.ids.length === ids.length && this.physicsFor.ids.every((id, i) => id === ids[i]);
-		if (same && this.physicsPos) {
+		if (same && this.physicsPos && (dims === 3) === (this.physicsPos.z !== undefined)) {
 			this.showQuality(null);
 			return this.physicsPos;
 		}
-		const projection = await this.projectionFor(result, ids, this.state.physics.anchorTo, false);
-		const base = projection ?? { x: Float32Array.from(ids, (id) => result.notes.get(id)!.x), y: Float32Array.from(ids, (id) => result.notes.get(id)!.y) };
-		const anchors = this.scaled(base);
+		const anchors = await this.anchorsFor(result, ids, dims);
 		// Notes already simulated keep their place; new ones start at their anchor.
-		const start = { x: Float32Array.from(anchors.x), y: Float32Array.from(anchors.y) };
-		if (this.physicsFor && this.physicsPos) {
+		const start: Pos = { x: Float32Array.from(anchors.x), y: Float32Array.from(anchors.y) };
+		if (anchors.z) start.z = Float32Array.from(anchors.z);
+		const prev = this.physicsPos;
+		if (this.physicsFor && prev && (prev.z !== undefined) === (dims === 3)) {
 			const at = new Map(this.physicsFor.ids.map((id, i) => [id, i]));
 			ids.forEach((id, i) => {
 				const j = at.get(id);
 				if (j !== undefined) {
-					start.x[i] = this.physicsPos!.x[j]!;
-					start.y[i] = this.physicsPos!.y[j]!;
+					start.x[i] = prev.x[j]!;
+					start.y[i] = prev.y[j]!;
+					if (start.z && prev.z) start.z[i] = prev.z[j]!;
 				}
 			});
 		}
@@ -838,7 +876,7 @@ export class ExplorerLeafView extends ItemView {
 		return start;
 	}
 
-	private async startPhysics(result: AnalysisResult, ids: string[], anchors: { x: Float32Array; y: Float32Array }, start: { x: Float32Array; y: Float32Array }): Promise<void> {
+	private async startPhysics(result: AnalysisResult, ids: string[], anchors: Pos, start: Pos): Promise<void> {
 		const client = await this.client();
 		const p = this.state.physics;
 		const index = new Map(ids.map((id, i) => [id, i]));
@@ -857,6 +895,7 @@ export class ExplorerLeafView extends ItemView {
 		this.fitOnFrame = true;
 		client.start({
 			n: ids.length,
+			dims: anchors.z ? 3 : 2,
 			edges: physicsEdges(ids.length, pairs, result.knn, { links: p.links, semantic: p.semantic, minSimilarity: similarityAtCentile(result.knn, p.semanticCentile) }),
 			groups: Uint32Array.from(ids, (id) => groupOf.get(result.notes.get(id)!.cluster) ?? 0),
 			anchors,
@@ -883,21 +922,12 @@ export class ExplorerLeafView extends ItemView {
 		this.save();
 		if (!client || !result || !this.physicsFor) return;
 		if (key === 'halo') this.explorer?.setHalo(p.halo);
-		else if (key === 'anchorTo') {
-			const projection = await this.projectionFor(result, this.ids, p.anchorTo, false);
-			if (projection) {
-				this.physicsAnchors = this.scaled(projection);
-				client.setAnchors(this.physicsAnchors.x, this.physicsAnchors.y);
-			}
+		else if (key === 'anchorTo' || key === 'linkDistance') {
+			// The anchors are the chosen projection, scaled on the link distance.
+			this.physicsAnchors = await this.anchorsFor(result, this.ids, this.state.mode === '3d' ? 3 : 2);
+			client.setAnchors(this.physicsAnchors.x, this.physicsAnchors.y, this.physicsAnchors.z);
+			if (key === 'linkDistance') client.setParams({ linkDistance: p.linkDistance });
 			this.showQuality(null);
-		} else if (key === 'linkDistance') {
-			// The anchors are scaled on the link distance.
-			const projection = await this.projectionFor(result, this.ids, p.anchorTo, false);
-			if (projection) {
-				this.physicsAnchors = this.scaled(projection);
-				client.setAnchors(this.physicsAnchors.x, this.physicsAnchors.y);
-			}
-			client.setParams({ linkDistance: p.linkDistance });
 		} else if (EDGE_SETTINGS.includes(key)) {
 			await this.startPhysics(result, this.ids, this.physicsAnchors ?? this.physicsPos!, this.physicsPos!);
 			this.fitOnFrame = false;
@@ -964,7 +994,7 @@ export class ExplorerLeafView extends ItemView {
 		if (!el) return;
 		el.empty();
 		if (computing) el.setText(this.t('explorer.projecting', { method: this.t(`explorer.layout.${method}`) }));
-		else if (this.state.layout === 'physics' && !p) el.setText(this.t('explorer.physicsLine', { method: this.t(`explorer.layout.${this.state.physics.anchorTo}`) }));
+		else if (this.state.layout === 'physics' && !p) el.setText(this.t(this.state.mode === '3d' ? 'explorer.physicsLine3d' : 'explorer.physicsLine', { method: this.t(`explorer.layout.${this.state.physics.anchorTo}`) }));
 		else if (p) {
 			const fmt = (x: number): string => x.toFixed(2);
 			el.setText(
