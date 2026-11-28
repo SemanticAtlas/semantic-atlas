@@ -31,8 +31,8 @@ export interface IndexSettings {
 	includeCode: boolean;
 	/** Front-matter property holding a note's date, if any. */
 	dateProperty: string;
-	/** Embedding workers (1 to 4); each holds a copy of the model (about 130 MB). */
-	workers: number;
+	/** Embedding threads on computers (1 to 16), 0 for automatic (half the cores, at most 4). */
+	threads: number;
 	/** Embedding model (see the core's MODELS); a desktop-only model falls back to the default on phones. */
 	model: string;
 	/** Write a snapshot of the index into the vault, for phones and tablets (off by default). */
@@ -114,7 +114,7 @@ export const DEFAULT_INDEX_SETTINGS: Readonly<IndexSettings> = Object.freeze({
 	excludeTags: [],
 	includeCode: false,
 	dateProperty: '',
-	workers: 1,
+	threads: 0,
 	model: DEFAULT_MODEL,
 	share: false,
 	shareFolder: 'Semantic Atlas',
@@ -185,7 +185,7 @@ const normalizeIndex = (raw: unknown): IndexSettings => {
 		excludeTags: strings(r.excludeTags, d.excludeTags),
 		includeCode: bool(r.includeCode, d.includeCode),
 		dateProperty: str(r.dateProperty, d.dateProperty),
-		workers: num(r.workers, d.workers, 1, 4),
+		threads: num(r.threads, d.threads, 0, 16),
 		model: typeof r.model === 'string' && r.model in MODELS ? r.model : d.model,
 		share: bool(r.share, d.share),
 		shareFolder: str(r.shareFolder, d.shareFolder).replace(/^\/+|\/+$/g, '') || d.shareFolder,

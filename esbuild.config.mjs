@@ -1,6 +1,8 @@
 import esbuild from 'esbuild';
 import process from 'process';
-import { builtinModules } from 'node:module';
+import { builtinModules, createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 
 // The release main.js must be byte-for-byte reproducible: the community directory
 // rebuilds it from source and compares. No timestamps, no environment-dependent paths.
@@ -35,6 +37,21 @@ const embedWorker = {
 	},
 };
 
+// embed-mt.wasm (kernel threads, computers only) is inlined gzipped, as base64 text, and
+// unpacked at run time: it would otherwise add about 1.2 MB to main.js. gzip from zlib writes no
+// timestamp, so the output stays reproducible.
+const gzWasm = {
+	name: 'gz-wasm',
+	setup(build) {
+		build.onResolve({ filter: /^virtual:embed-mt-wasm$/ }, () => ({ path: 'embed-mt.wasm', namespace: 'gz-wasm' }));
+		build.onLoad({ filter: /.*/, namespace: 'gz-wasm' }, () => {
+			const file = createRequire(import.meta.url).resolve('@semanticatlas/engine/embed-mt.wasm');
+			const packed = gzipSync(readFileSync(file), { level: 9 }).toString('base64');
+			return { contents: `export default ${JSON.stringify(packed)};`, loader: 'js', watchFiles: [file] };
+		});
+	},
+};
+
 const context = await esbuild.context({
 	banner: { js: banner },
 	entryPoints: ['src/main.ts'],
@@ -62,7 +79,7 @@ const context = await esbuild.context({
 	treeShaking: true,
 	// The compute engine (WebAssembly) is embedded in main.js: nothing is downloaded.
 	loader: { '.wasm': 'binary' },
-	plugins: [embedWorker],
+	plugins: [embedWorker, gzWasm],
 	legalComments: prod ? 'eof' : 'inline',
 	outfile: 'main.js',
 	minify: prod,

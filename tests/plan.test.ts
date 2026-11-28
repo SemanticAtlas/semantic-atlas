@@ -49,6 +49,6 @@ describe('settingsHash', () => {
 		const base = settingsHash(DEFAULT_INDEX_SETTINGS, 'model-sha');
 		expect(settingsHash({ ...DEFAULT_INDEX_SETTINGS, titleWeight: 0.5 }, 'model-sha')).not.toBe(base);
 		expect(settingsHash(DEFAULT_INDEX_SETTINGS, 'other-model')).not.toBe(base);
-		expect(settingsHash({ ...DEFAULT_INDEX_SETTINGS, workers: 3, onMobile: true }, 'model-sha')).toBe(base);
+		expect(settingsHash({ ...DEFAULT_INDEX_SETTINGS, threads: 3, onMobile: true }, 'model-sha')).toBe(base);
 	});
 });

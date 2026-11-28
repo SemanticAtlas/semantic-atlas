@@ -93,6 +93,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - index settings (version 2, migrated): title weight, passage length, excluded folders and tags, code blocks, mobile;
   - status bar progress;
   - tested in Obsidian 1.15.1 with 516 notes.
+- Embedding on several processor cores on computers (setting "Indexing threads", automatic by default: half the cores, at most 4), with the same vectors: Qwen3 3 times faster with 3 threads in Obsidian (516 notes in about 29 minutes instead of 86), granite 3 minutes instead of 4. Uses @semanticatlas/engine 0.8.0 (embed-mt.wasm, embedded gzipped: main.js 2.45 MB) and @semanticatlas/core 0.17.0; falls back to one thread when threads cannot start.
 - Choice of the embedding model (setting "Embedding model", decision D14): granite stays the default; Qwen3-Embedding-0.6B is offered on computers as a higher-quality, slow option (topic purity 0.731 against 0.705, search across languages 0.912 against 0.854; about 50 minutes for 500 notes, 650.6 MB from Hugging Face at a fixed commit, SHA-256 checked). Changing the model indexes the vault again after the download dialog, which shows the Hugging Face source and the cost. Uses @semanticatlas/core 0.16.0 and @semanticatlas/engine 0.7.0.
 - Per-language centring of the note vectors (decision D14): neighbours, search, landscape and explorer follow topics across French and English rather than the language (topic purity of the 10 closest notes 0.663 → 0.687 on the test vault); nothing is indexed again. Uses @semanticatlas/core 0.15.0.
 - Explorer in 3D (view "Space (3D)"): t-SNE, UMAP and PaCMAP in three dimensions drawn with WebGL 2, orbit, pan, zoom and keyboard flight, cluster names facing the camera and fading with distance, card, drift and sub-maps, and the free physics in 3D; a message when WebGL 2 is missing. Link graph: disconnected groups no longer leave empty space. Uses @semanticatlas/core 0.12.0 and @semanticatlas/engine 0.6.0.
@@ -417,16 +418,22 @@ Nothing is downloaded before you click. The model is never updated silently: a n
 
 The setting **Embedding model** offers two models. Changing it indexes the vault again with the new model, after the same download dialog; the files of the other model stay on the device until you clear the data of the plugin.
 
-| Model | Download | Speed (500 notes, one core) | Memory | Where |
-|---|--:|--:|--:|---|
-| **granite-embedding-97m-multilingual-r2** (IBM, Apache-2.0), default | 128.9 MB | about 4 minutes | about 120 MB | computers, phones and tablets |
-| **Qwen3-Embedding-0.6B** (Qwen, Apache-2.0), higher quality | 650.6 MB | about 50 minutes | about 660 MB | computers only |
+| Model | Download | 516 notes, 3 threads (computer) | 1 thread | Memory | Where |
+|---|--:|--:|--:|--:|---|
+| **granite-embedding-97m-multilingual-r2** (IBM, Apache-2.0), default | 128.9 MB | 3 minutes | about 4 minutes | about 120 MB | computers, phones and tablets |
+| **Qwen3-Embedding-0.6B** (Qwen, Apache-2.0), higher quality | 650.6 MB | about 29 minutes | about 86 minutes | about 660 MB | computers only |
 
-Qwen3 gives better maps and search across languages: on the S2 test set, with per-language centring, topic purity of the 10 closest notes 0.731 against 0.705 for granite, title search across French and English 0.912 against 0.854, translations alike. It is about 14 times slower, so it suits a vault you index once and then follow note by note. Its vectors are cut to their first 512 dimensions (the model is trained for it). Queries carry the model's retrieval instruction; notes none.
+Measured in Obsidian 1.15.1 on Linux, on a 6-core computer (one fast core and four slower ones), with the 516 notes of the test vault (Wikipedia introductions of about 185 words); other computers differ.
+
+Qwen3 gives better maps and search across languages: on the S2 test set, with per-language centring, topic purity of the 10 closest notes 0.731 against 0.705 for granite, title search across French and English 0.912 against 0.854, translations alike. It is about 10 times slower, so it suits a vault you index once and then follow note by note. Its vectors are cut to their first 512 dimensions (the model is trained for it). Queries carry the model's retrieval instruction; notes none.
 
 Qwen3's files are the official ones, downloaded from [Hugging Face](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF) at a fixed commit (`370f27d7` for the GGUF Q8_0 weights, `97b0c614` for the tokenizer and configuration), which redirects to its CDN (`*.cdn.hf.co`); each file's SHA-256 is checked, as for granite. **Import files…** accepts the same three files: `Qwen3-Embedding-0.6B-Q8_0.gguf`, `tokenizer.json` and `config.json`.
 
 On a phone or tablet, Qwen3 is not offered and granite is used. A snapshot of the index shared by a computer keeps the model it was made with: the phone reads it whatever its own setting.
+
+## Threads
+
+On computers, the notes are embedded on several processor cores (setting **Indexing threads**; automatic by default: half the cores, at most 4). The vectors are exactly the same as with one thread, so changing the setting indexes nothing again. In the test above, Qwen3 indexed 3 times faster with 3 threads than with one; granite gained less (4 to 3 minutes), as more of its work stays on one thread. Phones and tablets use one thread. If threads cannot start, one thread is used.
 
 ## Use it
 
@@ -465,7 +472,7 @@ The score is the cosine similarity between notes. It ranks the results of one no
 
 ## Limits of this version
 
-- Indexing a large vault takes time: about 2 notes per second with granite, so 20,000 notes take hours; Qwen3 is about 14 times slower, in one thread. It runs in the background and can be paused.
+- Indexing a large vault takes time: about 3 notes per second with granite on a computer, so 20,000 notes take about 2 hours; Qwen3 is about 10 times slower. It runs in the background and can be paused.
 - **Mobile**: off by default (memory and battery). The index of a desktop is not shared with the phone yet.
 - **Related notes view**: pinning or hiding a result is not available yet.
 - **Search**: no stemming yet.
@@ -521,7 +528,7 @@ Measured on 516 notes: snapshot of 337 KB written in 0.1 s; related notes read f
 | D11 | Vue « Relations » | Nouvelle vue du graphe des liens, partageant modèle, physique et rendu avec Explorer | Préréglage d'Explorer |
 | D12 | Distribution du cœur et du moteur (décidé le 2026-11-28) | **Tags Git de distribution** (`core-dist-v<version>`, `engine-dist-v<version>`, branche `dist` avec `dist/` et `engine.wasm`), versions 0.x semver ; 0.1.0 publiée le 2026-11-28 | npm `@semanticatlas/*` plus tard |
 | D13 | Langage du calcul (décidé le 2026-11-27) | **Rust**, crate `semantic-atlas-engine` compilé en WebAssembly (bureau, mobile, progressive-web-office) et en natif (futurs outils) ; TypeScript pour le contrat, les adaptateurs, le rendu, les workers et l'interface | Tout en TypeScript |
-| D14 | Modèle « haute qualité » et langues (**décidé le 2026-11-28**, spikes S5 et suite) | **1. Recentrage par langue appliqué à granite dès maintenant** : langue devinée par les mots courants FR/EN, vecteurs centrés sur la moyenne de leur langue (pureté 0,686 → 0,705 sur S2, traductions inchangées ; 0,663 → 0,687 dans le coffre de test). **2. Qwen3-Embedding-0.6B en option « haute qualité, lente », sur ordinateur seulement**, plus tard, de préférence avec le WebAssembly multithread : recette mesurée sans instruction, 512 d, recentrage par langue (pureté 0,731 contre 0,705, recherche entre langues 0,912 contre 0,854, traductions à égalité), GGUF officiel lu depuis Hugging Face épinglé par commit, sans republication ; 13,6 fois plus lent (≈ 53 min pour 500 notes en un fil, 11 à 15 min estimées en multithread), 660 Mo de mémoire, 650 Mo à télécharger | Granite seul, sans recentrage |
+| D14 | Modèle « haute qualité » et langues (**décidé le 2026-11-28**, spikes S5 et suite) | **1. Recentrage par langue appliqué à granite dès maintenant** : langue devinée par les mots courants FR/EN, vecteurs centrés sur la moyenne de leur langue (pureté 0,686 → 0,705 sur S2, traductions inchangées ; 0,663 → 0,687 dans le coffre de test). **2. Qwen3-Embedding-0.6B en option « haute qualité, lente », sur ordinateur seulement**, plus tard, de préférence avec le WebAssembly multithread : recette mesurée sans instruction, 512 d, recentrage par langue (pureté 0,731 contre 0,705, recherche entre langues 0,912 contre 0,854, traductions à égalité), GGUF officiel lu depuis Hugging Face épinglé par commit, sans republication ; 13,6 fois plus lent (≈ 53 min pour 500 notes en un fil, 11 à 15 min estimées en multithread), 660 Mo de mémoire, 650 Mo à télécharger. **Fait le 2026-11-28** : option dans les réglages, et multithread WebAssembly (engine 0.8.0, `embed-mt.wasm`, mêmes vecteurs au bit près) : dans Obsidian, 516 notes en ≈ 29 min avec 3 fils contre ≈ 86 min avec un seul | Granite seul, sans recentrage |
 
 Le détail, les conséquences et les replis figurent en section 6.
 

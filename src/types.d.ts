@@ -19,3 +19,9 @@ declare module 'virtual:physics-worker' {
 	const code: string;
 	export default code;
 }
+
+// engine's embed-mt.wasm, gzipped, as base64 text (see esbuild.config.mjs and indexing/threads.ts).
+declare module 'virtual:embed-mt-wasm' {
+	const base64: string;
+	export default base64;
+}

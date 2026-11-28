@@ -14,16 +14,22 @@ Nothing is downloaded before you click. The model is never updated silently: a n
 
 The setting **Embedding model** offers two models. Changing it indexes the vault again with the new model, after the same download dialog; the files of the other model stay on the device until you clear the data of the plugin.
 
-| Model | Download | Speed (500 notes, one core) | Memory | Where |
-|---|--:|--:|--:|---|
-| **granite-embedding-97m-multilingual-r2** (IBM, Apache-2.0), default | 128.9 MB | about 4 minutes | about 120 MB | computers, phones and tablets |
-| **Qwen3-Embedding-0.6B** (Qwen, Apache-2.0), higher quality | 650.6 MB | about 50 minutes | about 660 MB | computers only |
+| Model | Download | 516 notes, 3 threads (computer) | 1 thread | Memory | Where |
+|---|--:|--:|--:|--:|---|
+| **granite-embedding-97m-multilingual-r2** (IBM, Apache-2.0), default | 128.9 MB | 3 minutes | about 4 minutes | about 120 MB | computers, phones and tablets |
+| **Qwen3-Embedding-0.6B** (Qwen, Apache-2.0), higher quality | 650.6 MB | about 29 minutes | about 86 minutes | about 660 MB | computers only |
 
-Qwen3 gives better maps and search across languages: on the S2 test set, with per-language centring, topic purity of the 10 closest notes 0.731 against 0.705 for granite, title search across French and English 0.912 against 0.854, translations alike. It is about 14 times slower, so it suits a vault you index once and then follow note by note. Its vectors are cut to their first 512 dimensions (the model is trained for it). Queries carry the model's retrieval instruction; notes none.
+Measured in Obsidian 1.15.1 on Linux, on a 6-core computer (one fast core and four slower ones), with the 516 notes of the test vault (Wikipedia introductions of about 185 words); other computers differ.
+
+Qwen3 gives better maps and search across languages: on the S2 test set, with per-language centring, topic purity of the 10 closest notes 0.731 against 0.705 for granite, title search across French and English 0.912 against 0.854, translations alike. It is about 10 times slower, so it suits a vault you index once and then follow note by note. Its vectors are cut to their first 512 dimensions (the model is trained for it). Queries carry the model's retrieval instruction; notes none.
 
 Qwen3's files are the official ones, downloaded from [Hugging Face](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF) at a fixed commit (`370f27d7` for the GGUF Q8_0 weights, `97b0c614` for the tokenizer and configuration), which redirects to its CDN (`*.cdn.hf.co`); each file's SHA-256 is checked, as for granite. **Import files…** accepts the same three files: `Qwen3-Embedding-0.6B-Q8_0.gguf`, `tokenizer.json` and `config.json`.
 
 On a phone or tablet, Qwen3 is not offered and granite is used. A snapshot of the index shared by a computer keeps the model it was made with: the phone reads it whatever its own setting.
+
+## Threads
+
+On computers, the notes are embedded on several processor cores (setting **Indexing threads**; automatic by default: half the cores, at most 4). The vectors are exactly the same as with one thread, so changing the setting indexes nothing again. In the test above, Qwen3 indexed 3 times faster with 3 threads than with one; granite gained less (4 to 3 minutes), as more of its work stays on one thread. Phones and tablets use one thread. If threads cannot start, one thread is used.
 
 ## Use it
 
@@ -62,7 +68,7 @@ The score is the cosine similarity between notes. It ranks the results of one no
 
 ## Limits of this version
 
-- Indexing a large vault takes time: about 2 notes per second with granite, so 20,000 notes take hours; Qwen3 is about 14 times slower, in one thread. It runs in the background and can be paused.
+- Indexing a large vault takes time: about 3 notes per second with granite on a computer, so 20,000 notes take about 2 hours; Qwen3 is about 10 times slower. It runs in the background and can be paused.
 - **Mobile**: off by default (memory and battery). The index of a desktop is not shared with the phone yet.
 - **Related notes view**: pinning or hiding a result is not available yet.
 - **Search**: no stemming yet.

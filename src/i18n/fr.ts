@@ -390,9 +390,12 @@ export const fr: Record<MessageKey, string> = {
 	"explorer.noWebgl": "Cet appareil ne peut pas dessiner en 3D (WebGL 2 n'est pas disponible). Utilisez la carte en 2D.",
 	"landscape.notReadyMobile": "L'index sémantique est désactivé sur cet appareil. Activez Partager l'index avec mes téléphones et tablettes sur un ordinateur, ou l'indexation sur téléphones et tablettes dans les réglages.",
 	"explorer.physicsLine3d": "Physique libre en 3D, ancrée à la carte {method} en trois dimensions.",
-	"model.slow": "Ce modèle donne de meilleures cartes et une meilleure recherche entre langues, mais il est lent : environ 50 minutes pour indexer 500 notes sur un ordinateur, et il demande environ 700 Mo de mémoire. Ordinateurs seulement.",
+	"model.slow": "Ce modèle donne de meilleures cartes et une meilleure recherche entre langues, mais il est lent : environ 30 minutes pour indexer 500 notes sur un ordinateur à 6 cœurs (davantage avec moins), et il demande environ 700 Mo de mémoire. Ordinateurs seulement.",
 	"settings.model.name": "Modèle",
 	"settings.model.desc": "Le modèle qui calcule le sens des notes. En changer télécharge ses fichiers (après accord) et indexe de nouveau le coffre.",
 	"settings.model.default": "Granite (rapide, par défaut) — {mb} Mo",
 	"settings.model.quality": "Qwen3 (meilleure qualité, lent, ordinateurs seulement) — {mb} Mo",
+	"settings.threads.name": "Fils d'indexation",
+	"settings.threads.desc": "Cœurs du processeur utilisés pour calculer le sens des notes sur cet ordinateur. Plus de fils va plus vite (environ 3 fois plus vite avec 4 qu'avec 1) et en laisse moins au reste pendant l'indexation. Les résultats sont identiques.",
+	"settings.threads.auto": "Automatique ({n})",
 };

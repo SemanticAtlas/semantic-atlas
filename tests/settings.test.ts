@@ -72,10 +72,10 @@ describe('settings version 2 (semantic index)', () => {
 	});
 
 	it('clamps numbers into their allowed range', () => {
-		const { settings } = migrateSettings({ ...DEFAULT_SETTINGS, index: { ...DEFAULT_SETTINGS.index, titleWeight: 3, maxChunkTokens: 5000, workers: 0 } });
+		const { settings } = migrateSettings({ ...DEFAULT_SETTINGS, index: { ...DEFAULT_SETTINGS.index, titleWeight: 3, maxChunkTokens: 5000, threads: 99 } });
 		expect(settings.index.titleWeight).toBe(1);
 		expect(settings.index.maxChunkTokens).toBe(512);
-		expect(settings.index.workers).toBe(1);
+		expect(settings.index.threads).toBe(16);
 	});
 });
 
@@ -133,6 +133,16 @@ describe('settings version 3 (analysis, axes, names)', () => {
 		expect(migrateSettings({}).settings.index.model).toBe('granite-r2-q8_0');
 		expect(migrateSettings({ ...DEFAULT_SETTINGS, index: { ...DEFAULT_SETTINGS.index, model: 'qwen3-0.6b-q8_0' } }).settings.index.model).toBe('qwen3-0.6b-q8_0');
 		expect(migrateSettings({ ...DEFAULT_SETTINGS, index: { ...DEFAULT_SETTINGS.index, model: 'gpt-9' } }).settings.index.model).toBe('granite-r2-q8_0');
+	});
+
+	it('keeps a number of indexing threads between 1 and 16, 0 meaning automatic', () => {
+		expect(migrateSettings({}).settings.index.threads).toBe(0);
+		const with_ = (threads: unknown) => migrateSettings({ ...DEFAULT_SETTINGS, index: { ...DEFAULT_SETTINGS.index, threads } }).settings.index.threads;
+		expect(with_(4)).toBe(4);
+		expect(with_(40)).toBe(16);
+		expect(with_(-2)).toBe(0);
+		expect(with_(2.7)).toBe(3);
+		expect(with_('many')).toBe(0);
 	});
 
 	it('repairs an unknown date source and an out-of-range resolution', () => {

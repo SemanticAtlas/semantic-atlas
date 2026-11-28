@@ -387,11 +387,14 @@ export const en = {
 	"explorer.noWebgl": "This device cannot draw in 3D (WebGL 2 is not available). Use the map in 2D.",
 	"landscape.notReadyMobile": "The semantic index is off on this device. In the settings, share the index from a computer, or turn on indexing on phones and tablets.",
 	"explorer.physicsLine3d": "Free physics in 3D, anchored to the {method} map in three dimensions.",
-	"model.slow": "This model gives better maps and search across languages, but it is slow: about 50 minutes to index 500 notes on a computer, and it needs about 700 MB of memory. Computers only.",
+	"model.slow": "This model gives better maps and search across languages, but it is slow: about 30 minutes to index 500 notes on a computer with 6 cores (more with fewer), and it needs about 700 MB of memory. Computers only.",
 	"settings.model.name": "Model",
 	"settings.model.desc": "The model that computes the meaning of the notes. Changing it downloads its files (after asking) and indexes the vault again.",
 	"settings.model.default": "Granite (fast, default) — {mb} MB",
 	"settings.model.quality": "Qwen3 (higher quality, slow, computers only) — {mb} MB",
+	"settings.threads.name": "Indexing threads",
+	"settings.threads.desc": "Processor cores used to compute the meaning of the notes on this computer. More is faster (about 3 times faster with 4 than with 1) and leaves less for the rest while indexing. The results are the same.",
+	"settings.threads.auto": "Automatic ({n})",
 } as const;
 
 export type MessageKey = keyof typeof en;

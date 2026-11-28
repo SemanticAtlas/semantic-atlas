@@ -26,12 +26,15 @@ import {
 	type ModelAsset,
 	type ModelSpec,
 	type ModelStore,
+	type SessionConfig,
 	type NoteInput,
 	type NoteRecord,
 	type RangeTransport,
 } from '@semanticatlas/core';
 import embedWasm from '@semanticatlas/engine/embed.wasm';
 import embedWorkerCode from 'virtual:embed-worker';
+import embedMtWasm from 'virtual:embed-mt-wasm';
+import { gunzipBase64, threadsFor } from './threads';
 import { toNoteInput } from '../adapter/note-input';
 import type { Logger } from '../log';
 import { MANIFEST, decodeSnapshot, encodeSnapshot, type SnapshotMeta } from './snapshot';
@@ -85,6 +88,8 @@ export class IndexingService {
 	private client: EmbeddingClient | null = null;
 	private worker: Worker | null = null;
 	private workerUrl: string | null = null;
+	/** Threads embedding now (the worker's own included), once the model is loaded. */
+	threads = 1;
 	/** The model in use: the one chosen in the settings (the default one on phones for a desktop-only model). */
 	private spec: ModelSpec = MODELS[DEFAULT_MODEL];
 	/** Centred vectors (per-language centring, decision D14), rebuilt from the raw ones when needed. */
@@ -211,11 +216,7 @@ export class IndexingService {
 		this.shareTimer = null;
 		this.download?.abort();
 		this.download = null;
-		this.client?.terminate();
-		this.client = null;
-		this.worker = null;
-		if (this.workerUrl) URL.revokeObjectURL(this.workerUrl);
-		this.workerUrl = null;
+		this.stopWorker();
 		this.store?.close();
 		this.store = null;
 		this.models?.close();
@@ -327,26 +328,48 @@ export class IndexingService {
 
 	private async loadModel(): Promise<void> {
 		this.set({ phase: 'loading', message: '' });
+		const s = this.settings();
+		const config = {
+			prefix: this.spec.prefix,
+			chunk: { maxTokens: s.maxChunkTokens, overlapTokens: s.overlapTokens, minTokens: s.minTokens, excludeKinds: s.includeCode ? (['query'] as const) : (['code', 'query'] as const) },
+			titleWeight: s.titleWeight,
+			...(this.spec.outputDims !== undefined ? { outputDims: this.spec.outputDims } : {}),
+		};
+		// Kernel threads on computers (embed-mt.wasm, same vectors); one thread otherwise, or if
+		// they cannot start here.
+		const threads = Platform.isMobile || typeof SharedArrayBuffer === 'undefined' ? 1 : threadsFor(s.threads, navigator.hardwareConcurrency);
+		if (threads > 1) {
+			try {
+				await this.startWorker({ ...config, embedWasm: await gunzipBase64(embedMtWasm), threads: { helpers: threads - 1, workerType: 'classic' } });
+				return;
+			} catch (e) {
+				this.log.debug('Embedding threads unavailable, using one thread', e);
+				this.stopWorker();
+			}
+		}
+		await this.startWorker({ ...config, embedWasm: embedWasm.slice() });
+	}
+
+	/** Starts the embedding worker with the model's files read from the store (they are handed over). */
+	private async startWorker(config: Omit<SessionConfig, 'weights' | 'tokenizerJson'>): Promise<void> {
 		const store = this.models!;
 		const [weights, tokenizer] = await Promise.all([store.getFile(this.spec.assets.weights.sha256), store.getFile(this.spec.assets.tokenizer.sha256)]);
 		if (!weights || !tokenizer) throw new Error('Model files are missing');
+		// The worker's URL stays valid while it runs: kernel threads start copies of it.
 		this.workerUrl = URL.createObjectURL(new Blob([embedWorkerCode], { type: 'text/javascript' }));
 		this.worker = new Worker(this.workerUrl);
 		this.client = new EmbeddingClient(this.worker);
-		const s = this.settings();
-		const wasm = embedWasm.slice();
-		await this.client.init(
-			{
-				embedWasm: wasm,
-				weights,
-				tokenizerJson: new TextDecoder().decode(tokenizer),
-				prefix: this.spec.prefix,
-				chunk: { maxTokens: s.maxChunkTokens, overlapTokens: s.overlapTokens, minTokens: s.minTokens, excludeKinds: s.includeCode ? ['query'] : ['code', 'query'] },
-				titleWeight: s.titleWeight,
-				...(this.spec.outputDims !== undefined ? { outputDims: this.spec.outputDims } : {}),
-			},
-			[weights.buffer, wasm.buffer],
-		);
+		const wasm = config.embedWasm as Uint8Array;
+		const ready = await this.client.init({ ...config, weights, tokenizerJson: new TextDecoder().decode(tokenizer) }, [weights.buffer, wasm.buffer]);
+		this.threads = ready.threads + 1;
+	}
+
+	private stopWorker(): void {
+		this.client?.terminate();
+		this.client = null;
+		this.worker = null;
+		if (this.workerUrl) URL.revokeObjectURL(this.workerUrl);
+		this.workerUrl = null;
 	}
 
 	private async loadIndex(): Promise<void> {

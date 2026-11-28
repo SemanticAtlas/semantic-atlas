@@ -1,5 +1,6 @@
 import { App, Notice, Platform, PluginSettingTab, SecretComponent, Setting } from 'obsidian';
 import { DEFAULT_MODEL, MODELS, type ModelSpec } from '@semanticatlas/core';
+import { threadsFor } from '../indexing/threads';
 import type SemanticAtlasPlugin from '../main';
 import type { AnalysisSettings, Axis, DateSource, IndexSettings, LlmProvider, LlmSettings } from './schema';
 
@@ -249,6 +250,24 @@ export class SemanticAtlasSettingTab extends PluginSettingTab {
 						this.display();
 					});
 			});
+		if (!Platform.isMobile) {
+			const auto = threadsFor(0, navigator.hardwareConcurrency);
+			new Setting(el)
+				.setName(t('settings.threads.name'))
+				.setDesc(t('settings.threads.desc'))
+				.addDropdown((dropdown) => {
+					dropdown.addOption('0', t('settings.threads.auto', { n: auto }));
+					for (const n of [1, 2, 3, 4, 6, 8]) dropdown.addOption(String(n), String(n));
+					dropdown
+						.setValue(String(plugin.settings.index.threads))
+						.setDisabled(readOnly)
+						.onChange(async (value) => {
+							await update({ threads: Number(value) }, false);
+							// The worker starts again with its threads; nothing is indexed again.
+							if (plugin.settings.index.enabled) await plugin.setUpIndex();
+						});
+				});
+		}
 		new Setting(el)
 			.setName(t('settings.onMobile.name'))
 			.setDesc(t('settings.onMobile.desc'))
