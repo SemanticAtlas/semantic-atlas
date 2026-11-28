@@ -35,6 +35,7 @@ import embedWorkerCode from 'virtual:embed-worker';
 import { toNoteInput } from '../adapter/note-input';
 import type { Logger } from '../log';
 import { MANIFEST, decodeSnapshot, encodeSnapshot, type SnapshotMeta } from './snapshot';
+import { LanguageCentring, detectLanguage, type Lang } from '@semanticatlas/core';
 import type { IndexSettings } from '../settings/schema';
 import { isExcluded, planWork, settingsHash } from './plan';
 
@@ -85,8 +86,17 @@ export class IndexingService {
 	private worker: Worker | null = null;
 	private workerUrl: string | null = null;
 	private readonly spec: ModelSpec = MODELS[DEFAULT_MODEL];
+	/** Centred vectors (per-language centring, decision D14), rebuilt from the raw ones when needed. */
 	private noteIndex = new VectorIndex(this.spec.dims);
 	private chunkIndex = new VectorIndex(this.spec.dims);
+	private centredChunks = new Map<string, Float32Array[]>();
+	private centredVersion = -1;
+	private centredDirty = true;
+	/** Raw note vectors, as stored. */
+	private readonly raw = new Map<string, Float32Array>();
+	private centring = new LanguageCentring(this.spec.dims);
+	/** Language of each note read (guessed from its common words). */
+	private readonly langs = new Map<string, Lang | null>();
 	private textIndex = new TextIndex();
 	private readonly chunks = new Map<string, ChunkRecord[]>();
 	private readonly pending = new Set<string>();
@@ -119,7 +129,7 @@ export class IndexingService {
 	}
 
 	private set(patch: Partial<IndexState>): void {
-		this.state = { ...this.state, ...patch, indexedNotes: this.noteIndex.size };
+		this.state = { ...this.state, ...patch, indexedNotes: this.raw.size };
 		for (const l of this.listeners) l(this.getState());
 	}
 
@@ -189,6 +199,11 @@ export class IndexingService {
 		this.models = null;
 		this.noteIndex = new VectorIndex(this.spec.dims);
 		this.chunkIndex = new VectorIndex(this.spec.dims);
+		this.raw.clear();
+		this.langs.clear();
+		this.centring = new LanguageCentring(this.spec.dims);
+		this.centredChunks.clear();
+		this.centredDirty = true;
 		this.textIndex = new TextIndex();
 		this.chunks.clear();
 		this.pending.clear();
@@ -328,22 +343,49 @@ export class IndexingService {
 	private addToMemory(r: NoteRecord): void {
 		this.removeFromMemory(r.id);
 		this.revisionCount++;
-		this.noteIndex.set(r.id, r.vector);
-		r.chunks.forEach((c, i) => {
-			this.chunkIndex.set(`${r.id}${CHUNK_SEP}${i}`, c.vector);
-		});
+		this.raw.set(r.id, r.vector);
 		this.chunks.set(r.id, r.chunks);
+		this.centring.add(r.id, r.vector, this.langs.get(r.id) ?? r.lang ?? null);
+		this.centredDirty = true;
 	}
 
 	private removeFromMemory(id: string): void {
-		if (this.noteIndex.has(id)) this.revisionCount++;
-		this.noteIndex.delete(id);
-		const old = this.chunks.get(id) ?? [];
-		old.forEach((_, i) => {
-			this.chunkIndex.delete(`${id}${CHUNK_SEP}${i}`);
-		});
+		if (this.raw.has(id)) this.revisionCount++;
+		this.raw.delete(id);
 		this.chunks.delete(id);
+		this.centring.remove(id);
 		this.textIndex.delete(id);
+		this.centredDirty = true;
+	}
+
+	/** Records the language of a note from its text; its vector is centred on that language. */
+	private setLang(id: string, title: string, text: string): void {
+		const lang = detectLanguage(`${title} ${text}`);
+		this.langs.set(id, lang);
+		const v = this.raw.get(id);
+		if (v && this.centring.langOf(id) !== lang) {
+			this.centring.add(id, v, lang);
+			this.centredDirty = true;
+		}
+	}
+
+	/** Rebuilds the centred indexes when notes or language means changed since the last query. */
+	private ensureCentred(): void {
+		if (!this.centredDirty && this.centring.version === this.centredVersion) return;
+		this.noteIndex = new VectorIndex(this.spec.dims);
+		this.chunkIndex = new VectorIndex(this.spec.dims);
+		this.centredChunks = new Map();
+		for (const [id, v] of this.raw) {
+			const lang = this.centring.langOf(id);
+			this.noteIndex.set(id, this.centring.centre(v, lang));
+			const cs = (this.chunks.get(id) ?? []).map((c) => this.centring.centre(c.vector, lang));
+			cs.forEach((c, i) => {
+				this.chunkIndex.set(`${id}${CHUNK_SEP}${i}`, c);
+			});
+			this.centredChunks.set(id, cs);
+		}
+		this.centredDirty = false;
+		this.centredVersion = this.centring.version;
 	}
 
 	private tagsOf(file: TFile): string[] {
@@ -386,7 +428,9 @@ export class IndexingService {
 				if (this.stopped) return;
 				const { hash, content } = await this.readNote(file);
 				facts.push({ id: file.path, hash, mtime: file.stat.mtime });
-				this.textIndex.set(file.path, file.basename, cleanMarkdown(content));
+				const text = cleanMarkdown(content);
+				this.textIndex.set(file.path, file.basename, text);
+				this.setLang(file.path, file.basename, text);
 			}
 			const plan = planWork(await this.store.hashes(), facts, this.app.workspace.getActiveFile()?.path ?? null);
 			if (plan.toDelete.length > 0) {
@@ -443,7 +487,7 @@ export class IndexingService {
 					(note: EmbeddedNote) => {
 						const source = byId.get(note.id);
 						if (!source) return;
-						records.push({ id: note.id, hash: source.hash, title: source.title, vector: note.vector, chunks: note.chunks });
+						records.push({ id: note.id, hash: source.hash, title: source.title, vector: note.vector, chunks: note.chunks, lang: detectLanguage(`${source.title} ${cleanMarkdown(source.content)}`) });
 						if (note.truncatedChunks > 0) this.log.warn(`${note.id}: ${note.truncatedChunks} passage(s) cut to the model's limit`);
 					},
 					(noteId, message) => {
@@ -453,6 +497,7 @@ export class IndexingService {
 				if (this.stopped || !this.store) return;
 				await this.store.putNotes(records);
 				for (const r of records) {
+					this.langs.set(r.id, r.lang ?? null);
 					this.addToMemory(r);
 					const source = byId.get(r.id);
 					if (source) this.textIndex.set(r.id, r.title, cleanMarkdown(source.content));
@@ -474,21 +519,25 @@ export class IndexingService {
 
 	private bestPassage(id: string, query: Float32Array): Passage | null {
 		const chunks = this.chunks.get(id) ?? [];
-		let best: ChunkRecord | null = null;
+		const vectors = this.centredChunks.get(id) ?? [];
+		let best = -1;
 		let bestScore = -Infinity;
-		for (const c of chunks) {
+		chunks.forEach((c, k) => {
+			const v = vectors[k] ?? c.vector;
 			let s = 0;
-			for (let i = 0; i < query.length; i++) s += query[i]! * c.vector[i]!;
+			for (let i = 0; i < query.length; i++) s += query[i]! * v[i]!;
 			if (s > bestScore) {
 				bestScore = s;
-				best = c;
+				best = k;
 			}
-		}
-		return best ? { text: '', start: best.start, end: best.end, headings: best.headings } : null;
+		});
+		const b = chunks[best];
+		return b ? { text: '', start: b.start, end: b.end, headings: b.headings } : null;
 	}
 
 	/** Notes closest to `id` by meaning. */
 	related(id: string, k: number): NoteHit[] {
+		this.ensureCentred();
 		const v = this.noteIndex.get(id);
 		if (!v) return [];
 		return this.noteIndex.search(v, k, (other) => other !== id).map((h) => ({ ...h, passage: this.bestPassage(h.id, v) }));
@@ -496,14 +545,19 @@ export class IndexingService {
 
 	/** The two most similar passages of two notes, and their similarity. */
 	closestPassages(a: string, b: string): { a: Passage; b: Passage; similarity: number } | null {
+		this.ensureCentred();
 		const ca = this.chunks.get(a) ?? [];
 		const cb = this.chunks.get(b) ?? [];
+		const va = this.centredChunks.get(a) ?? [];
+		const vb = this.centredChunks.get(b) ?? [];
 		let best: { a: ChunkRecord; b: ChunkRecord; similarity: number } | null = null;
-		for (const x of ca) {
-			for (const y of cb) {
+		for (let i = 0; i < ca.length; i++) {
+			for (let j = 0; j < cb.length; j++) {
+				const u = va[i] ?? ca[i]!.vector;
+				const w = vb[j] ?? cb[j]!.vector;
 				let s = 0;
-				for (let i = 0; i < x.vector.length; i++) s += x.vector[i]! * y.vector[i]!;
-				if (!best || s > best.similarity) best = { a: x, b: y, similarity: s };
+				for (let d = 0; d < u.length; d++) s += u[d]! * w[d]!;
+				if (!best || s > best.similarity) best = { a: ca[i]!, b: cb[j]!, similarity: s };
 			}
 		}
 		if (!best) return null;
@@ -517,11 +571,12 @@ export class IndexingService {
 	}
 
 	hasNote(id: string): boolean {
-		return this.noteIndex.has(id);
+		return this.raw.has(id);
 	}
 
 	/** Ids and note vectors of every indexed note (n x dims, row by row). */
 	noteVectors(): { ids: string[]; vectors: Float32Array; dims: number } {
+		this.ensureCentred();
 		const ids = [...this.chunks.keys()].filter((id) => this.noteIndex.has(id)).sort();
 		const dims = this.spec.dims;
 		const vectors = new Float32Array(ids.length * dims);
@@ -535,7 +590,7 @@ export class IndexingService {
 	/** Embeds a free text (an interest axis, a query). */
 	async embedText(text: string): Promise<Float32Array> {
 		if (!this.client) throw new Error('The semantic index is not ready');
-		return this.client.embedQuery(text);
+		return this.centring.centre(await this.client.embedQuery(text), detectLanguage(text));
 	}
 
 	/** The index store of this vault (for the analysis snapshot), when open. */
@@ -547,7 +602,8 @@ export class IndexingService {
 	async search(query: string, k: number): Promise<NoteHit[]> {
 		if (!query.trim()) return [];
 		if (!this.client) return this.readOnly ? this.searchWithoutModel(query, k) : [];
-		const q = await this.client.embedQuery(query);
+		const q = this.centring.centre(await this.client.embedQuery(query), detectLanguage(query));
+		this.ensureCentred();
 		const byNote = new Map<string, number>();
 		for (const h of this.chunkIndex.search(q, 200)) {
 			const id = h.id.split(CHUNK_SEP)[0]!;
@@ -596,11 +652,12 @@ export class IndexingService {
 			const { notes } = decodeSnapshot(manifest, (name) => texts.get(name) ?? null);
 			if (this.stopped) return false;
 			this.readOnly = true;
-			this.noteIndex = new VectorIndex(meta.dims);
 			for (const n of notes) {
-				this.noteIndex.set(n.id, n.vector);
+				this.raw.set(n.id, n.vector);
 				this.chunks.set(n.id, []);
+				this.centring.add(n.id, n.vector, null);
 			}
+			this.centredDirty = true;
 			this.revisionCount++;
 			this.set({ phase: 'snapshot', indexedNotes: notes.length, message: new Date(meta.createdAt).toLocaleString() });
 			void this.buildTextIndex();
@@ -616,7 +673,9 @@ export class IndexingService {
 		for (const file of this.app.vault.getMarkdownFiles()) {
 			if (this.stopped || !this.readOnly) return;
 			if (!this.chunks.has(file.path)) continue;
-			this.textIndex.set(file.path, file.basename, cleanMarkdown(await this.app.vault.cachedRead(file)));
+			const text = cleanMarkdown(await this.app.vault.cachedRead(file));
+			this.textIndex.set(file.path, file.basename, text);
+			this.setLang(file.path, file.basename, text);
 		}
 	}
 
