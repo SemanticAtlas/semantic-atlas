@@ -476,6 +476,10 @@ export class LandscapeView extends ItemView {
 			body.createEl('p', { text: this.t('axes.none') });
 			return;
 		}
+		if (this.plugin.index.isReadOnly()) {
+			body.createEl('p', { text: this.t('axes.needsModel') });
+			return;
+		}
 		const ticket = ++this.ticket;
 		const loading = body.createEl('p', { cls: 'semantic-atlas-message', text: this.t('axes.loading') });
 		let axes;

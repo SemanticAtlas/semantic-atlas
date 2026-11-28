@@ -50,3 +50,12 @@ The score is the cosine similarity between notes. It ranks the results of one no
 - **Mobile**: off by default (memory and battery). The index of a desktop is not shared with the phone yet.
 - **Related notes view**: pinning or hiding a result is not available yet.
 - **Search**: no stemming yet.
+
+## Phones and tablets
+
+By default the index does not run on phones and tablets (memory and battery). Two ways to use it there:
+
+- **Share the index from a computer** (setting **Share the index with my phones and tablets**, off by default): a minute after indexing, the computer writes a snapshot of the index into a visible folder of the vault (**Semantic Atlas** by default; JSON files of at most 4 MB, about 0.65 KB a note: the note vectors in 8-bit precision, no text). Your sync brings it to the other devices. A device without the model reads it, read-only: related notes (without passages), the landscape and the explorer work, and search by words is widened by meaning (the notes closest to the best word matches). Interest axes need the model and are not available there. With Obsidian Sync, turn on the sync of other file types. **Write now** writes it at once.
+- **Index on the device** (setting **Index on phones and tablets**): the model is downloaded there too (about 129 MB) and the device indexes on its own.
+
+Measured on 516 notes: snapshot of 337 KB written in 0.1 s; related notes read from it match the full index.

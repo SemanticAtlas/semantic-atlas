@@ -372,6 +372,14 @@ export const en = {
 	"settings.llm.model.desc": "Name of the model, as the provider knows it.",
 	"settings.llm.key.name": "API key",
 	"settings.llm.key.desc": "Kept in Obsidian's secret storage on this device, never in the plugin's settings file.",
+	"state.snapshot": "Read only: snapshot of {notes} notes written by another device on {date}",
+	"settings.share.name": "Share the index with my phones and tablets",
+	"settings.share.desc": "Writes a snapshot of the index (note vectors, about 0.5 KB a note) into a visible folder of the vault, a minute after indexing. A device without the model reads it through your sync: related notes, landscape and explorer work there, and search by words is widened by meaning. Off by default. With Obsidian Sync, turn on the sync of other file types.",
+	"settings.shareFolder.name": "Snapshot folder",
+	"settings.shareFolder.desc": "Folder of the vault holding the snapshot (JSON files). Only this folder is written.",
+	"settings.share.now": "Write now",
+	"settings.share.written": "Snapshot of {notes} notes written.",
+	"axes.needsModel": "The axes need the model on this device: the snapshot holds note vectors only.",
 } as const;
 
 export type MessageKey = keyof typeof en;

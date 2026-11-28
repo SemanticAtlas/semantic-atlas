@@ -25,6 +25,7 @@ This page describes the code as it is. The target architecture is in [SPEC.md, s
 | `src/adapter/vault.ts` | Reads links, embeds and front-matter links from `metadataCache`; link resolver | yes |
 | `src/views/relations.ts` | Link graph view (`ItemView`), state saved with `getState`/`setState` | yes |
 | `src/adapter/note-input.ts` | Note content + metadata cache to the core's `NoteInput` (offsets without front matter, sections, link spans, dates) | no |
+| `src/indexing/snapshot.ts` | Snapshot of the index shared with phones and tablets (int8 vectors, JSON shards, manifest) | no |
 | `src/indexing/plan.ts` | Exclusions, order of work, settings hash | no |
 | `src/indexing/service.ts` | Semantic index: model download (requestUrl with Range), embedding worker, incremental indexing, search, related notes | yes |
 | `src/views/related.ts`, `search-modal.ts`, `model-modal.ts` | Related notes view, search, model and clear-data dialogs | yes |
@@ -44,7 +45,7 @@ The link graph uses `RelationsView` from `@semanticatlas/core`. The engine's Web
 ## Settings format (`data.json`)
 
 ```json
-{ "version": 3, "debug": false, "index": { "enabled": false, "onMobile": false, "titleWeight": 0.2, "maxChunkTokens": 256, "overlapTokens": 32, "minTokens": 8, "excludeFolders": [], "excludeTags": [], "includeCode": false, "dateProperty": "", "workers": 1 }, "analysis": { "resolution": 1, "axes": [{ "name": "Music", "description": "instruments, jazz, concerts" }], "names": [{ "name": "My name", "anchors": ["Music/Jazz.md", "Music/Bebop.md"] }], "dateSource": "modified", "judged": [] }, "llm": { "provider": "off", "baseUrl": "", "model": "", "secretId": "" } }
+{ "version": 3, "debug": false, "index": { "enabled": false, "onMobile": false, "titleWeight": 0.2, "maxChunkTokens": 256, "overlapTokens": 32, "minTokens": 8, "excludeFolders": [], "excludeTags": [], "includeCode": false, "dateProperty": "", "workers": 1, "share": false, "shareFolder": "Semantic Atlas" }, "analysis": { "resolution": 1, "axes": [{ "name": "Music", "description": "instruments, jazz, concerts" }], "names": [{ "name": "My name", "anchors": ["Music/Jazz.md", "Music/Bebop.md"] }], "dateSource": "modified", "judged": [] }, "llm": { "provider": "off", "baseUrl": "", "model": "", "secretId": "" } }
 ```
 
 - `version` (integer): schema version. Missing means version 0, migrated to 1 with the fields kept; version 1 is migrated to 2 by adding `index` with its defaults, and version 2 to 3 by adding `analysis`. `analysis.names` holds the names given by hand, each with the paths of the most central notes of its cluster (cluster identifiers are local to a device).

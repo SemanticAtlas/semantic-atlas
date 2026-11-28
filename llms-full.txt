@@ -30,7 +30,7 @@ Not yet published in the community directory. To try a development build, copy `
 | Capability | Current version | Planned |
 |---|---|---|
 | Network | Only to download the embedding model, **once, after you click and confirm**. The files come from `github.com` (release `granite-r2-q8_0-v1` of SemanticAtlas/semantic-atlas-models), which redirects to `release-assets.githubusercontent.com`. The address, size and license are shown first, the version is fixed, and each file's SHA-256 is checked. Nothing about your notes is sent. The model can also be imported from files, with no network at all. **Optional language model, off by default**: if you configure one (an endpoint compatible with the OpenAI API, or Ollama on your computer), the titles of up to 25 central notes per cluster, your axis names and the cluster names already given are sent to the address you entered, only when you ask to name the clusters and after you saw exactly what is sent; no note content. | — |
-| File system | Reads notes through Obsidian (cached content and metadata cache). Writes only the plugin settings (`data.json`). The model and the index are kept in the app's IndexedDB on this device, outside the vault. Creates a note only when you open a note that does not exist yet from the link graph, as clicking an unresolved link does. Changes a note only when you press **Link** on a suggested link in the explorer: a link is added on a new line at the end of the note. | Reads notes through the Obsidian API; changes a note only after an explicit action of yours; optional index snapshot in a visible folder of the vault; index cache in IndexedDB on the device. Nothing outside the vault. |
+| File system | Reads notes through Obsidian (cached content and metadata cache). Writes only the plugin settings (`data.json`). The model and the index are kept in the app's IndexedDB on this device, outside the vault. Creates a note only when you open a note that does not exist yet from the link graph, as clicking an unresolved link does. Changes a note only when you press **Link** on a suggested link in the explorer: a link is added on a new line at the end of the note. If you turn on **Share the index with my phones and tablets** (off by default), writes JSON files of note vectors (no text) into one visible folder of the vault (**Semantic Atlas** by default), and nothing else. | Reads notes through the Obsidian API; changes a note only after an explicit action of yours; optional index snapshot in a visible folder of the vault; index cache in IndexedDB on the device. Nothing outside the vault. |
 | Clipboard | Writes only when you click **Copy as links** in Related notes. Never reads it. | Writes only when you choose "copy" (list of links, context for an assistant). Never reads it. |
 | Other capabilities | WebAssembly (the Semantic Atlas engine and its embedding module, embedded in `main.js`), a background Web Worker for embeddings, IndexedDB, and a canvas for the link graph. | Web Workers and WebAssembly bundled in `main.js`; WebGL for maps. |
 
@@ -93,6 +93,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - index settings (version 2, migrated): title weight, passage length, excluded folders and tags, code blocks, mobile;
   - status bar progress;
   - tested in Obsidian 1.15.1 with 516 notes.
+- Phones and tablets: a computer can share a snapshot of the index (note vectors in 8-bit precision, JSON shards of at most 4 MB in a visible folder of the vault, off by default); a device without the model reads it read-only (related notes, landscape, explorer, search by words widened by meaning). Explorer on mobile: no halo by default, fewer links drawn.
 - Optional language model, off by default (OpenAI-compatible endpoint or Ollama; API key in Obsidian's secret storage): command "Name the clusters with the language model" shows what is sent (titles only) and where, then the proposed names and descriptions, applied only when kept ticked. Uses @semanticatlas/core 0.10.0.
 - Structure tab in the landscape: agreement of clusters, link communities, folders and main tags (AMI, ARI), links against degree-preserving random graphs, clusters without links, scattered folders, notes far from their folder. Uses @semanticatlas/core 0.9.0.
 - Free physics in the explorer: live force simulation in a background worker (stops at rest and when hidden; stable state only with reduced motion), starting from and anchored to a projection, with link and meaning springs, cluster cohesion, anchoring, collision, halos and a forces panel (reheat, freeze, reset); drag notes, Shift or long press to pin; click highlights neighbours; cluster names highlight, centre and open their sub-map. Uses @semanticatlas/core 0.8.0 and @semanticatlas/engine 0.5.0.
@@ -130,6 +131,7 @@ This page describes the code as it is. The target architecture is in [SPEC.md, s
 | `src/adapter/vault.ts` | Reads links, embeds and front-matter links from `metadataCache`; link resolver | yes |
 | `src/views/relations.ts` | Link graph view (`ItemView`), state saved with `getState`/`setState` | yes |
 | `src/adapter/note-input.ts` | Note content + metadata cache to the core's `NoteInput` (offsets without front matter, sections, link spans, dates) | no |
+| `src/indexing/snapshot.ts` | Snapshot of the index shared with phones and tablets (int8 vectors, JSON shards, manifest) | no |
 | `src/indexing/plan.ts` | Exclusions, order of work, settings hash | no |
 | `src/indexing/service.ts` | Semantic index: model download (requestUrl with Range), embedding worker, incremental indexing, search, related notes | yes |
 | `src/views/related.ts`, `search-modal.ts`, `model-modal.ts` | Related notes view, search, model and clear-data dialogs | yes |
@@ -149,7 +151,7 @@ The link graph uses `RelationsView` from `@semanticatlas/core`. The engine's Web
 ## Settings format (`data.json`)
 
 ```json
-{ "version": 3, "debug": false, "index": { "enabled": false, "onMobile": false, "titleWeight": 0.2, "maxChunkTokens": 256, "overlapTokens": 32, "minTokens": 8, "excludeFolders": [], "excludeTags": [], "includeCode": false, "dateProperty": "", "workers": 1 }, "analysis": { "resolution": 1, "axes": [{ "name": "Music", "description": "instruments, jazz, concerts" }], "names": [{ "name": "My name", "anchors": ["Music/Jazz.md", "Music/Bebop.md"] }], "dateSource": "modified", "judged": [] }, "llm": { "provider": "off", "baseUrl": "", "model": "", "secretId": "" } }
+{ "version": 3, "debug": false, "index": { "enabled": false, "onMobile": false, "titleWeight": 0.2, "maxChunkTokens": 256, "overlapTokens": 32, "minTokens": 8, "excludeFolders": [], "excludeTags": [], "includeCode": false, "dateProperty": "", "workers": 1, "share": false, "shareFolder": "Semantic Atlas" }, "analysis": { "resolution": 1, "axes": [{ "name": "Music", "description": "instruments, jazz, concerts" }], "names": [{ "name": "My name", "anchors": ["Music/Jazz.md", "Music/Bebop.md"] }], "dateSource": "modified", "judged": [] }, "llm": { "provider": "off", "baseUrl": "", "model": "", "secretId": "" } }
 ```
 
 - `version` (integer): schema version. Missing means version 0, migrated to 1 with the fields kept; version 1 is migrated to 2 by adding `index` with its defaults, and version 2 to 3 by adding `analysis`. `analysis.names` holds the names given by hand, each with the paths of the most central notes of its cluster (cluster identifiers are local to a device).
@@ -437,6 +439,15 @@ The score is the cosine similarity between notes. It ranks the results of one no
 - **Mobile**: off by default (memory and battery). The index of a desktop is not shared with the phone yet.
 - **Related notes view**: pinning or hiding a result is not available yet.
 - **Search**: no stemming yet.
+
+## Phones and tablets
+
+By default the index does not run on phones and tablets (memory and battery). Two ways to use it there:
+
+- **Share the index from a computer** (setting **Share the index with my phones and tablets**, off by default): a minute after indexing, the computer writes a snapshot of the index into a visible folder of the vault (**Semantic Atlas** by default; JSON files of at most 4 MB, about 0.65 KB a note: the note vectors in 8-bit precision, no text). Your sync brings it to the other devices. A device without the model reads it, read-only: related notes (without passages), the landscape and the explorer work, and search by words is widened by meaning (the notes closest to the best word matches). Interest axes need the model and are not available there. With Obsidian Sync, turn on the sync of other file types. **Write now** writes it at once.
+- **Index on the device** (setting **Index on phones and tablets**): the model is downloaded there too (about 129 MB) and the device indexes on its own.
+
+Measured on 516 notes: snapshot of 337 KB written in 0.1 s; related notes read from it match the full index.
 
 
 <!-- docs/SPEC.md -->

@@ -5,7 +5,7 @@
  * Nothing heavy happens at start-up: the service starts after the layout is ready, and only
  * if the index is turned on. Vectors are stored in IndexedDB, local to the device.
  */
-import { Platform, TFile, getAllTags, parseFrontMatterAliases, requestUrl, type App } from 'obsidian';
+import { Platform, normalizePath, TFile, getAllTags, parseFrontMatterAliases, requestUrl, type App } from 'obsidian';
 import {
 	DEFAULT_MODEL,
 	EmbeddingClient,
@@ -34,10 +34,11 @@ import embedWasm from '@semanticatlas/engine/embed.wasm';
 import embedWorkerCode from 'virtual:embed-worker';
 import { toNoteInput } from '../adapter/note-input';
 import type { Logger } from '../log';
+import { MANIFEST, decodeSnapshot, encodeSnapshot, type SnapshotMeta } from './snapshot';
 import type { IndexSettings } from '../settings/schema';
 import { isExcluded, planWork, settingsHash } from './plan';
 
-export type IndexPhase = 'off' | 'no-model' | 'downloading' | 'loading' | 'indexing' | 'ready' | 'paused' | 'error';
+export type IndexPhase = 'off' | 'no-model' | 'downloading' | 'loading' | 'indexing' | 'ready' | 'paused' | 'error' | 'snapshot';
 
 export interface IndexState {
 	phase: IndexPhase;
@@ -95,6 +96,8 @@ export class IndexingService {
 	private paused = false;
 	private stopped = false;
 	private download: AbortController | null = null;
+	private readOnly = false;
+	private shareTimer: number | null = null;
 
 	constructor(
 		private readonly app: App,
@@ -127,7 +130,13 @@ export class IndexingService {
 	}
 
 	isReady(): boolean {
+		if (this.readOnly) return this.state.phase === 'snapshot';
 		return this.client !== null && (this.state.phase === 'ready' || this.state.phase === 'indexing' || this.state.phase === 'paused');
+	}
+
+	/** Reading a snapshot written by another device: no model here, no indexing. */
+	isReadOnly(): boolean {
+		return this.readOnly;
 	}
 
 	private vaultKey(): string {
@@ -145,13 +154,13 @@ export class IndexingService {
 		await this.stop();
 		this.stopped = false;
 		if (!this.allowedHere()) {
-			this.set({ phase: 'off', message: '' });
+			if (!(await this.loadSnapshot())) this.set({ phase: 'off', message: '' });
 			return;
 		}
 		try {
 			this.models = await openModelStore();
 			if (!(await this.hasModel())) {
-				this.set({ phase: 'no-model', message: '' });
+				if (!(await this.loadSnapshot())) this.set({ phase: 'no-model', message: '' });
 				return;
 			}
 			await this.loadModel();
@@ -164,6 +173,9 @@ export class IndexingService {
 
 	async stop(): Promise<void> {
 		this.stopped = true;
+		this.readOnly = false;
+		if (this.shareTimer !== null) window.clearTimeout(this.shareTimer);
+		this.shareTimer = null;
 		this.download?.abort();
 		this.download = null;
 		this.client?.terminate();
@@ -447,7 +459,10 @@ export class IndexingService {
 				}
 				this.set({ done: this.state.done + batch.length });
 			}
-			if (!this.stopped) this.set({ phase: this.paused && this.pending.size > 0 ? 'paused' : 'ready' });
+			if (!this.stopped) {
+				this.set({ phase: this.paused && this.pending.size > 0 ? 'paused' : 'ready' });
+				if (this.state.phase === 'ready') this.scheduleShare();
+			}
 		} catch (error) {
 			if (!this.stopped) this.fail(error);
 		} finally {
@@ -530,7 +545,8 @@ export class IndexingService {
 
 	/** Hybrid search: passages by meaning and words (BM25), fused by rank. */
 	async search(query: string, k: number): Promise<NoteHit[]> {
-		if (!this.client || !query.trim()) return [];
+		if (!query.trim()) return [];
+		if (!this.client) return this.readOnly ? this.searchWithoutModel(query, k) : [];
 		const q = await this.client.embedQuery(query);
 		const byNote = new Map<string, number>();
 		for (const h of this.chunkIndex.search(q, 200)) {
@@ -543,6 +559,100 @@ export class IndexingService {
 		return reciprocalRankFusion([semantic, words])
 			.slice(0, k)
 			.map((h) => ({ id: h.id, score: h.score, passage: this.bestPassage(h.id, q) }));
+	}
+
+	/**
+	 * Search without a model (snapshot on a phone): notes found by their words, then the notes
+	 * closest in meaning to the best of them, merged by rank.
+	 */
+	private searchWithoutModel(query: string, k: number): NoteHit[] {
+		const words = this.textIndex.search(query, 50).map((h) => h.id);
+		const near: string[] = [];
+		for (const id of words.slice(0, 5)) for (const h of this.related(id, 10)) near.push(h.id);
+		return reciprocalRankFusion([words, near])
+			.slice(0, k)
+			.map((h) => ({ id: h.id, score: h.score, passage: null }));
+	}
+
+	// ---- snapshot shared with other devices -----------------------------------------------
+
+	private snapshotPath(name: string): string {
+		return normalizePath(`${this.settings().shareFolder}/${name}`);
+	}
+
+	/** Loads the snapshot written by another device, if any; true when loaded. */
+	private async loadSnapshot(): Promise<boolean> {
+		const adapter = this.app.vault.adapter;
+		const manifestPath = this.snapshotPath(MANIFEST);
+		if (!(await adapter.exists(manifestPath))) return false;
+		try {
+			const manifest = await adapter.read(manifestPath);
+			const meta = JSON.parse(manifest) as SnapshotMeta;
+			const texts = new Map<string, string>();
+			for (const name of meta.shards ?? []) {
+				const path = this.snapshotPath(name);
+				if (await adapter.exists(path)) texts.set(name, await adapter.read(path));
+			}
+			const { notes } = decodeSnapshot(manifest, (name) => texts.get(name) ?? null);
+			if (this.stopped) return false;
+			this.readOnly = true;
+			this.noteIndex = new VectorIndex(meta.dims);
+			for (const n of notes) {
+				this.noteIndex.set(n.id, n.vector);
+				this.chunks.set(n.id, []);
+			}
+			this.revisionCount++;
+			this.set({ phase: 'snapshot', indexedNotes: notes.length, message: new Date(meta.createdAt).toLocaleString() });
+			void this.buildTextIndex();
+			return true;
+		} catch (error) {
+			this.log.warn(`semantic index: snapshot not read (${error instanceof Error ? error.message : String(error)})`);
+			return false;
+		}
+	}
+
+	/** Words of every note, for the search without a model. */
+	private async buildTextIndex(): Promise<void> {
+		for (const file of this.app.vault.getMarkdownFiles()) {
+			if (this.stopped || !this.readOnly) return;
+			if (!this.chunks.has(file.path)) continue;
+			this.textIndex.set(file.path, file.basename, cleanMarkdown(await this.app.vault.cachedRead(file)));
+		}
+	}
+
+	/** Writes the snapshot a minute after the index last changed, when sharing is on. */
+	private scheduleShare(): void {
+		if (!this.settings().share || this.readOnly || this.stopped) return;
+		if (this.shareTimer !== null) window.clearTimeout(this.shareTimer);
+		this.shareTimer = window.setTimeout(() => {
+			this.shareTimer = null;
+			void this.writeSnapshot().catch((error: unknown) => {
+				this.log.error(`semantic index: snapshot not written (${error instanceof Error ? error.message : String(error)})`);
+			});
+		}, 60_000);
+	}
+
+	/** Writes the snapshot now (only the vault's snapshot folder is touched). */
+	async writeSnapshot(): Promise<number> {
+		if (!this.store || this.readOnly) return 0;
+		const records = await this.store.allNotes();
+		const files = encodeSnapshot(
+			{ format: 1, modelId: this.spec.id, modelSha256: this.spec.assets.weights.sha256, settingsHash: settingsHash(this.settings(), this.spec.assets.weights.sha256), dims: this.spec.dims, createdAt: Date.now() },
+			records.map((r) => ({ id: r.id, hash: r.hash, vector: r.vector })),
+		);
+		const adapter = this.app.vault.adapter;
+		const folder = normalizePath(this.settings().shareFolder);
+		if (!(await adapter.exists(folder))) await this.app.vault.createFolder(folder);
+		// Shards first, the manifest last: a reader never sees a manifest without its shards.
+		for (const f of files.filter((x) => x.name !== MANIFEST)) await adapter.write(this.snapshotPath(f.name), f.text);
+		await adapter.write(this.snapshotPath(MANIFEST), files.find((x) => x.name === MANIFEST)!.text);
+		const keep = new Set(files.map((f) => f.name));
+		for (const path of (await adapter.list(folder)).files) {
+			const name = path.slice(path.lastIndexOf('/') + 1);
+			if (/^index-\d{3}\.json$/.test(name) && !keep.has(name)) await adapter.remove(path);
+		}
+		this.log.debug(`semantic index: snapshot of ${records.length} notes written`);
+		return records.length;
 	}
 
 	/** Reads the text of a passage (cleaned), for display. */

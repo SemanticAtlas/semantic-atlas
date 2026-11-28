@@ -1,4 +1,4 @@
-import { App, PluginSettingTab, SecretComponent, Setting } from 'obsidian';
+import { App, Notice, PluginSettingTab, SecretComponent, Setting } from 'obsidian';
 import type SemanticAtlasPlugin from '../main';
 import type { AnalysisSettings, Axis, DateSource, IndexSettings, LlmProvider, LlmSettings } from './schema';
 
@@ -209,7 +209,9 @@ export class SemanticAtlasSettingTab extends PluginSettingTab {
 					? t('state.ready', { notes: s.indexedNotes })
 					: s.phase === 'error'
 						? t('state.error', { message: s.message })
-						: t(`state.${s.phase}`);
+						: s.phase === 'snapshot'
+							? t('state.snapshot', { notes: s.indexedNotes, date: s.message })
+							: t(`state.${s.phase}`);
 		new Setting(el).setName(t('settings.state.name')).setDesc(stateText);
 
 		new Setting(el)
@@ -292,6 +294,38 @@ export class SemanticAtlasSettingTab extends PluginSettingTab {
 					void update({ excludeTags: lines(area.getValue()).map((tag) => tag.replace(/^#/, '')) }, true);
 				});
 			});
+		new Setting(el)
+			.setName(t('settings.share.name'))
+			.setDesc(t('settings.share.desc'))
+			.addToggle((toggle) =>
+				toggle
+					.setValue(plugin.settings.index.share)
+					.setDisabled(readOnly)
+					.onChange(async (value) => {
+						await update({ share: value }, false);
+						this.display();
+					}),
+			);
+		new Setting(el)
+			.setName(t('settings.shareFolder.name'))
+			.setDesc(t('settings.shareFolder.desc'))
+			.addText((text) => {
+				text.setValue(plugin.settings.index.shareFolder).setDisabled(readOnly);
+				text.inputEl.addEventListener('blur', () => {
+					const folder = text.getValue().trim().replace(/^\/+|\/+$/g, '');
+					if (folder) void update({ shareFolder: folder }, false);
+				});
+			})
+			.addButton((b) =>
+				b
+					.setButtonText(t('settings.share.now'))
+					.setDisabled(readOnly || !plugin.settings.index.share || !plugin.index.isReady() || plugin.index.isReadOnly())
+					.onClick(async () => {
+						const n = await plugin.index.writeSnapshot();
+						new Notice(t('settings.share.written', { notes: n }));
+					}),
+			);
+
 		new Setting(el)
 			.setName(t('settings.clear.name'))
 			.setDesc(t('settings.clear.desc'))

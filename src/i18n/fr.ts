@@ -375,4 +375,12 @@ export const fr: Record<MessageKey, string> = {
 	"settings.llm.model.desc": "Nom du modèle, tel que le fournisseur le connaît.",
 	"settings.llm.key.name": "Clé d'API",
 	"settings.llm.key.desc": "Gardée dans le coffre à secrets d'Obsidian sur cet appareil, jamais dans le fichier de réglages de l'extension.",
+	"state.snapshot": "Lecture seule : instantané de {notes} notes écrit par un autre appareil le {date}",
+	"settings.share.name": "Partager l'index avec mes téléphones et tablettes",
+	"settings.share.desc": "Écrit un instantané de l'index (vecteurs des notes, environ 0,5 Ko par note) dans un dossier visible du coffre, une minute après l'indexation. Un appareil sans le modèle le lit grâce à votre synchronisation : notes liées, paysage et explorateur y fonctionnent, et la recherche par mots est élargie par le sens. Désactivé par défaut. Avec Obsidian Sync, activez la synchronisation des autres types de fichiers.",
+	"settings.shareFolder.name": "Dossier de l'instantané",
+	"settings.shareFolder.desc": "Dossier du coffre qui contient l'instantané (fichiers JSON). Seul ce dossier est écrit.",
+	"settings.share.now": "Écrire maintenant",
+	"settings.share.written": "Instantané de {notes} notes écrit.",
+	"axes.needsModel": "Les axes demandent le modèle sur cet appareil : l'instantané ne contient que les vecteurs des notes.",
 };

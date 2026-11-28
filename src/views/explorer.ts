@@ -4,7 +4,7 @@
  * through the closest notes, and the card of the selected note. Display choices are saved with
  * the view. Nothing here writes to a note, except the "Link" action, on click.
  */
-import { ItemView, Menu, Notice, TFile, setIcon, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
+import { ItemView, Menu, Notice, Platform, TFile, setIcon, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
 import {
 	ExplorerView,
 	PhysicsClient,
@@ -78,7 +78,8 @@ const DEFAULT_PHYSICS: PhysicsState = {
 	anchor: 0.2,
 	damping: 0.4,
 	collide: 3,
-	halo: true,
+	// Phones and tablets: no halo by default (drawing cost).
+	halo: !Platform.isMobile,
 };
 
 /** Sliders of the forces panel: key, minimum, maximum, step. */
@@ -214,6 +215,7 @@ export class ExplorerLeafView extends ItemView {
 		const t = this.plugin.t;
 		this.explorerOptions = {
 			neighbourHighlight: true,
+			maxEdges: Platform.isMobile ? 800 : 3000,
 			onAreaOpen: (index) => {
 				const cluster = this.current()?.clusters[index];
 				if (cluster) void this.openSubmapOf(cluster.members, cluster.name);

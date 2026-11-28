@@ -31,6 +31,10 @@ export interface IndexSettings {
 	dateProperty: string;
 	/** Embedding workers (1 to 4); each holds a copy of the model (about 130 MB). */
 	workers: number;
+	/** Write a snapshot of the index into the vault, for phones and tablets (off by default). */
+	share: boolean;
+	/** Folder of the snapshot, visible in the vault. */
+	shareFolder: string;
 }
 
 export interface Axis {
@@ -107,6 +111,8 @@ export const DEFAULT_INDEX_SETTINGS: Readonly<IndexSettings> = Object.freeze({
 	includeCode: false,
 	dateProperty: '',
 	workers: 1,
+	share: false,
+	shareFolder: 'Semantic Atlas',
 });
 
 export const DEFAULT_ANALYSIS_SETTINGS: Readonly<AnalysisSettings> = Object.freeze({
@@ -175,6 +181,8 @@ const normalizeIndex = (raw: unknown): IndexSettings => {
 		includeCode: bool(r.includeCode, d.includeCode),
 		dateProperty: str(r.dateProperty, d.dateProperty),
 		workers: num(r.workers, d.workers, 1, 4),
+		share: bool(r.share, d.share),
+		shareFolder: str(r.shareFolder, d.shareFolder).replace(/^\/+|\/+$/g, '') || d.shareFolder,
 	};
 };
 
