@@ -5,13 +5,13 @@
  */
 import { TFile, getAllTags, type App } from 'obsidian';
 import { pairKey, scoreAxes, tokenize } from '@semanticatlas/core';
-import { AnalysisClient, type AnalysisResult, type Axis, type ProjectionMethod, type ProjectionResult } from '@semanticatlas/core';
+import { AnalysisClient, type AnalysisResult, type Axis, type ProjectionMethod, type ProjectionResult, type StructureReport } from '@semanticatlas/core';
 import engineWasm from '@semanticatlas/engine/engine.wasm';
 import analysisWorkerCode from 'virtual:analysis-worker';
 import type { IndexingService } from '../indexing/service';
 import type { Logger } from '../log';
 import type { AnalysisSettings, IndexSettings, Judgement, ManualName, Verdict } from '../settings/schema';
-import { sharedWords, type NoteFacts } from '../explorer/variables';
+import { categoryValues, sharedWords, type NoteFacts } from '../explorer/variables';
 import { collectRelations } from '../adapter/collect';
 import { linkResolver, readNotes } from '../adapter/vault';
 import { docOf, type NoteDoc } from './docs';
@@ -286,6 +286,39 @@ export class AnalysisService {
 		const axes = await this.axes();
 		const scored = scoreAxes(this.vectors(), axes);
 		return new Map([...scored.notes].map(([id, n]) => [id, n.relevanceCentile]));
+	}
+
+	private structureCache: { result: AnalysisResult; report: StructureReport } | null = null;
+
+	/** Compares the clusters with links, folders and tags (computed once per analysis). */
+	async structure(): Promise<StructureReport | null> {
+		const result = this.current;
+		if (!result || result.skipped) return null;
+		if (this.structureCache?.result === result) return this.structureCache.report;
+		const ids = [...result.notes.keys()];
+		const index = new Map(ids.map((id, i) => [id, i]));
+		const links: [number, number][] = [];
+		for (const e of collectRelations(readNotes(this.deps.app).filter((n) => index.has(n.path)), linkResolver(this.deps.app)).edges) {
+			if (e.kind === 'unresolved') continue;
+			const a = index.get(e.from);
+			const b = index.get(e.to);
+			if (a !== undefined && b !== undefined && a !== b) links.push([a, b]);
+		}
+		const facts = this.facts();
+		const client = await this.engineClient();
+		const { report } = await client.structure(
+			{
+				ids,
+				semantic: ids.map((id) => result.notes.get(id)!.cluster),
+				links,
+				folders: ids.map((id) => facts.get(id)?.folder ?? ''),
+				tags: categoryValues('tag', ids, { result, facts, now: Date.now() }),
+				knn: { k: result.knn.k, neighbours: result.knn.neighbours },
+			},
+			{ seed: 1 },
+		);
+		this.structureCache = { result, report };
+		return report;
 	}
 
 	/** Words both notes contain, rarest first. */

@@ -728,3 +728,8 @@
 	text-align: end;
 	color: var(--text-muted);
 }
+
+.semantic-atlas-landscape-body h3 {
+	font-size: var(--font-ui-medium);
+	margin: var(--size-4-4) 0 var(--size-4-1);
+}

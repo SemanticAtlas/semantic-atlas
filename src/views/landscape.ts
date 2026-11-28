@@ -12,7 +12,7 @@ import { axisTable, growthTable } from '../analysis/tables';
 
 export const VIEW_TYPE_LANDSCAPE = 'semantic-atlas-landscape';
 
-const TABS = ['map', 'clusters', 'time', 'axes'] as const;
+const TABS = ['map', 'clusters', 'time', 'axes', 'structure'] as const;
 type Tab = (typeof TABS)[number];
 const PERIODS: Period[] = ['year', 'quarter', 'month'];
 const MEMBERS_SHOWN = 10;
@@ -212,7 +212,8 @@ export class LandscapeView extends ItemView {
 		if (this.state.tab === 'map') this.renderMap(body, result, changed);
 		else if (this.state.tab === 'clusters') this.renderClusters(body, result);
 		else if (this.state.tab === 'time') this.renderTime(body, result);
-		else void this.renderAxes(body, result);
+		else if (this.state.tab === 'axes') void this.renderAxes(body, result);
+		else void this.renderStructure(body, result);
 	}
 
 	// ---- map ------------------------------------------------------------------------------
@@ -378,6 +379,87 @@ export class LandscapeView extends ItemView {
 	}
 
 	// ---- axes -----------------------------------------------------------------------------
+
+	// ---- structure ------------------------------------------------------------------------
+
+	private async renderStructure(body: HTMLElement, result: AnalysisResult): Promise<void> {
+		const ticket = ++this.ticket;
+		const loading = body.createEl('p', { cls: 'semantic-atlas-message', text: this.t('structure.loading') });
+		let report;
+		try {
+			report = await this.plugin.analysis.structure();
+		} catch (error) {
+			loading.setText(this.t('landscape.error', { message: error instanceof Error ? error.message : String(error) }));
+			return;
+		}
+		if (ticket !== this.ticket || this.state.tab !== 'structure' || !report) return;
+		loading.remove();
+		body.createEl('p', { cls: 'semantic-atlas-message', text: this.t('structure.intro') });
+		const fmt = (x: number): string => x.toLocaleString(undefined, { maximumFractionDigits: 2, minimumFractionDigits: 2 });
+		const level = (ami: number): string => this.t(ami >= 0.5 ? 'structure.level.strong' : ami >= 0.2 ? 'structure.level.partial' : 'structure.level.weak');
+		const name = (p: 'semantic' | 'links' | 'folders' | 'tags'): string => this.t(`structure.part.${p}`);
+
+		body.createEl('h3', { text: this.t('structure.agreementTitle') });
+		if (report.agreement.length === 0) body.createEl('p', { text: this.t('structure.noAgreement') });
+		else {
+			const wrap = body.createDiv({ cls: 'semantic-atlas-table-wrap' });
+			const table = wrap.createEl('table', { cls: 'semantic-atlas-axes' });
+			table.createEl('caption', { text: this.t('structure.agreementCaption') });
+			const head = table.createEl('thead').createEl('tr');
+			for (const h of ['structure.pair', 'structure.ami', 'structure.ari', 'structure.notes', 'structure.reading'] as const) head.createEl('th', { text: this.t(h), attr: { scope: 'col' } });
+			const tbody = table.createEl('tbody');
+			for (const a of report.agreement) {
+				const tr = tbody.createEl('tr');
+				tr.createEl('th', { text: `${name(a.a)} / ${name(a.b)}`, attr: { scope: 'row' } });
+				const ami = tr.createEl('td', { cls: 'semantic-atlas-heat', text: fmt(a.ami) });
+				ami.style.setProperty('--sa-heat', String(Math.max(0, Math.min(1, a.ami))));
+				tr.createEl('td', { text: fmt(a.ari) });
+				tr.createEl('td', { text: String(a.n) });
+				tr.createEl('td', { text: level(a.ami) });
+			}
+		}
+		body.createEl('p', { cls: 'semantic-atlas-message', text: this.t('structure.agreementHelp') });
+
+		body.createEl('h3', { text: this.t('structure.modularityTitle') });
+		const m = report.linkModularity;
+		body.createEl('p', {
+			text: m && !(m.nullSd > 0)
+				? this.t('structure.modularityFlat', { links: m.links })
+				: m
+				? this.t(m.z >= 2 ? 'structure.modularityYes' : 'structure.modularityNo', { observed: fmt(m.observed), mean: fmt(m.nullMean), z: Number.isFinite(m.z) ? m.z.toFixed(1) : '–', links: m.links })
+				: this.t('structure.fewLinks'),
+		});
+
+		const names = new Map(result.clusters.map((c) => [c.id, c.name]));
+		const section = (title: MessageKey, empty: MessageKey, fill: (ul: HTMLElement) => number): void => {
+			body.createEl('h3', { text: this.t(title) });
+			const ul = body.createEl('ul');
+			if (fill(ul) === 0) {
+				ul.remove();
+				body.createEl('p', { cls: 'semantic-atlas-message', text: this.t(empty) });
+			}
+		};
+		section('structure.unlinkedTitle', report.linkModularity ? 'structure.unlinkedNone' : 'structure.fewLinks', (ul) => {
+			for (const c of report.clustersWithoutLinks) ul.createEl('li', { text: this.t('structure.unlinked', { name: names.get(c.cluster) ?? String(c.cluster), size: c.size }) });
+			return report.clustersWithoutLinks.length;
+		});
+		section('structure.scatteredTitle', 'structure.scatteredNone', (ul) => {
+			for (const f of report.scatteredFolders.slice(0, 20)) {
+				const parts = f.clusters.slice(0, 4).map((c) => `${names.get(c.cluster) ?? c.cluster} (${c.count})`).join(', ');
+				ul.createEl('li', { text: this.t('structure.scattered', { folder: f.folder || '/', size: f.size, clusters: parts }) });
+			}
+			return report.scatteredFolders.length;
+		});
+		section('structure.misplacedTitle', 'structure.misplacedNone', (ul) => {
+			for (const x of report.misplaced.slice(0, 30)) {
+				const li = ul.createEl('li');
+				this.noteLink(li, x.id);
+				li.appendText(` ${this.t('structure.misplaced', { folder: x.folder || '/', other: x.neighbourFolder || '/', percent: Math.round(x.share * 100) })}`);
+			}
+			return report.misplaced.length;
+		});
+		body.createEl('p', { cls: 'semantic-atlas-message', text: this.t('structure.hint') });
+	}
 
 	private async renderAxes(body: HTMLElement, result: AnalysisResult): Promise<void> {
 		if (this.plugin.settings.analysis.axes.length === 0) {
