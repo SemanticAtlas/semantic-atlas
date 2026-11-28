@@ -8,6 +8,7 @@ import { ItemView, Menu, Notice, Platform, TFile, setIcon, type ViewStateResult,
 import {
 	ExplorerView,
 	PhysicsClient,
+	SpaceView,
 	categoricalColours,
 	physicsEdges,
 	similarityAtCentile,
@@ -98,7 +99,11 @@ const SLIDERS: readonly [keyof PhysicsState, number, number, number][] = [
 /** Settings that change the simulated edges: the simulation restarts from where it is. */
 const EDGE_SETTINGS: readonly (keyof PhysicsState)[] = ['links', 'semantic', 'semanticCentile'];
 
+type Mode = '2d' | '3d';
+
 interface ExplorerState extends Record<string, unknown> {
+	/** Map (2D) or space (3D). */
+	mode: Mode;
 	layout: Layout;
 	colourBy: ColourBy;
 	sizeBy: SizeBy;
@@ -111,7 +116,7 @@ interface ExplorerState extends Record<string, unknown> {
 	physics: PhysicsState;
 }
 
-const DEFAULT_STATE: ExplorerState = { layout: 'tsne', colourBy: 'cluster', sizeBy: 'pagerank', edges: ['link', 'embed', 'property'], delay: 1.5, panel: 'note', aroundSelection: false, physics: { ...DEFAULT_PHYSICS } };
+const DEFAULT_STATE: ExplorerState = { mode: '2d', layout: 'tsne', colourBy: 'cluster', sizeBy: 'pagerank', edges: ['link', 'embed', 'property'], delay: 1.5, panel: 'note', aroundSelection: false, physics: { ...DEFAULT_PHYSICS } };
 const COLOUR_BY: readonly ColourBy[] = [...CATEGORY_BY, ...NUMBER_BY];
 
 export class ExplorerLeafView extends ItemView {
@@ -134,6 +139,9 @@ export class ExplorerLeafView extends ItemView {
 	private projections = new Map<string, { ids: string[]; result: AnalysisResult; projection: ProjectionResult }>();
 	private quality: HTMLElement | null = null;
 	private explorerOptions: Partial<ExplorerOptions> | null = null;
+	private mapHost: HTMLElement | null = null;
+	private spaceHost: HTMLElement | null = null;
+	private space: SpaceView | null = null;
 	private physics: PhysicsClient | null = null;
 	private physicsReady: Promise<PhysicsClient> | null = null;
 	private physicsUrl: string | null = null;
@@ -172,6 +180,7 @@ export class ExplorerLeafView extends ItemView {
 		if (typeof state === 'object' && state !== null) {
 			const s = state as Partial<ExplorerState> & { focus?: unknown };
 			if (LAYOUTS.includes(s.layout as Layout)) this.state.layout = s.layout as Layout;
+			if (s.mode === '2d' || s.mode === '3d') this.state.mode = s.mode;
 			if (COLOUR_BY.includes(s.colourBy as ColourBy)) this.state.colourBy = s.colourBy as ColourBy;
 			if (SIZE_BY.includes(s.sizeBy as SizeBy)) this.state.sizeBy = s.sizeBy as SizeBy;
 			if (Array.isArray(s.edges)) this.state.edges = s.edges.filter((e): e is ExplorerEdgeKind => EDGE_KINDS.includes(e));
@@ -211,6 +220,9 @@ export class ExplorerLeafView extends ItemView {
 		this.crumbs.hide();
 		const main = contentEl.createDiv({ cls: 'semantic-atlas-explorer-main' });
 		const host = main.createDiv({ cls: 'semantic-atlas-explorer-map' });
+		this.mapHost = host.createDiv({ cls: 'semantic-atlas-explorer-mode' });
+		this.spaceHost = host.createDiv({ cls: 'semantic-atlas-explorer-mode' });
+		this.spaceHost.hide();
 		this.side = main.createDiv({ cls: 'semantic-atlas-explorer-side' });
 		const t = this.plugin.t;
 		this.explorerOptions = {
@@ -234,7 +246,7 @@ export class ExplorerLeafView extends ItemView {
 				this.openNote(id);
 			},
 		};
-		this.explorer = new ExplorerView(host, this.explorerOptions);
+		this.explorer = new ExplorerView(this.mapHost, this.explorerOptions);
 		this.updateDragging();
 		this.register(this.plugin.analysis.onChange(() => this.render(false)));
 		// The simulation stops when the view is hidden.
@@ -252,10 +264,13 @@ export class ExplorerLeafView extends ItemView {
 
 	override onResize(): void {
 		this.explorer?.notifyResize();
+		this.space?.notifyResize();
 	}
 
 	override async onClose(): Promise<void> {
 		this.stopDrift();
+		this.space?.dispose();
+		this.space = null;
 		this.physics?.terminate();
 		this.physics = null;
 		this.physicsReady = null;
@@ -296,6 +311,7 @@ export class ExplorerLeafView extends ItemView {
 	private selectNote(id: string): void {
 		this.selected = id;
 		this.explorer?.select(id, { centre: true });
+		this.space?.select(id);
 		this.renderSide();
 	}
 
@@ -440,7 +456,12 @@ export class ExplorerLeafView extends ItemView {
 				onChange(s.value as T);
 			});
 		};
-		select(this.t('explorer.layout'), this.state.layout, LAYOUTS, (o) => this.t(`explorer.layout.${o}`), (v) => {
+		select(this.t('explorer.mode'), this.state.mode, ['2d', '3d'] as const, (o) => this.t(`explorer.mode.${o}`), (v) => {
+			this.state.mode = v;
+			this.save();
+			this.switchMode();
+		});
+		select(this.t('explorer.layout'), this.state.layout, this.state.mode === '3d' ? LAYOUTS.filter((l) => PROJECTIONS.includes(l as ProjectionMethod)) : LAYOUTS, (o) => this.t(`explorer.layout.${o}`), (v) => {
 			this.state.layout = v;
 			this.save();
 			void this.changeLayout();
@@ -530,7 +551,10 @@ export class ExplorerLeafView extends ItemView {
 		const ids = [...result.notes.keys()];
 		this.ids = ids;
 		const ctx = this.context(result);
-		void Promise.all([this.relevance(), this.positions(result, ids)]).then(([relevance, pos]) => {
+		const three = this.state.mode === '3d';
+		this.mapHost?.toggle(!three);
+		this.spaceHost?.toggle(three);
+		void Promise.all([this.relevance(), three ? Promise.resolve(null) : this.positions(result, ids), three ? this.positions3d(result, ids) : Promise.resolve(null)]).then(([relevance, pos, pos3]) => {
 			if (ticket !== this.ticket) return;
 			const full: VariableContext = relevance ? { ...ctx, relevance } : ctx;
 			const { colours, legend } = this.encode(ids, full);
@@ -557,6 +581,10 @@ export class ExplorerLeafView extends ItemView {
 				const b = index.get(s.b);
 				if (a !== undefined && b !== undefined) edges.push({ a, b, kind: 'suggested' });
 			}
+			if (three) {
+				this.renderSpace(result, ids, colours, size, edges, pos3);
+				return;
+			}
 			explorer.setData({
 				nodes: ids.map((id, i) => {
 					const n = result.notes.get(id)!;
@@ -578,6 +606,83 @@ export class ExplorerLeafView extends ItemView {
 			}
 			this.applyFocus();
 		});
+	}
+
+	// ---- space (3D) ---------------------------------------------------------------------------
+
+	private switchMode(): void {
+		const three = this.state.mode === '3d';
+		if (three) {
+			this.stopPhysics();
+			if (!PROJECTIONS.includes(this.state.layout as ProjectionMethod)) this.state.layout = 'tsne';
+		}
+		this.mapHost?.toggle(!three);
+		this.spaceHost?.toggle(three);
+		this.updateDragging();
+		this.renderToolbar(this.current() !== null);
+		this.fitNext = true;
+		this.renderMap();
+		this.renderSide();
+	}
+
+	/** 3D positions: the chosen projection in three dimensions, once per level and analysis. */
+	private async positions3d(result: AnalysisResult, ids: string[]): Promise<{ x: Float32Array; y: Float32Array; z: Float32Array } | null> {
+		const method = PROJECTIONS.includes(this.state.layout as ProjectionMethod) ? (this.state.layout as ProjectionMethod) : 'tsne';
+		const key = `${this.levelKey(method)}|3d`;
+		const cached = this.projections.get(key);
+		if (cached?.result === result && cached.ids.length === ids.length && cached.ids.every((id, i) => id === ids[i])) {
+			this.showQuality(cached.projection);
+			return cached.projection;
+		}
+		const previous = cached ? new Map(cached.ids.map((id, i) => [id, [cached.projection.x[i]!, cached.projection.y[i]!, cached.projection.z[i]!]])) : undefined;
+		this.showQuality(null, true, method);
+		try {
+			const projection = await this.plugin.analysis.project(ids, method, previous, 3);
+			if (projection.skipped) return null;
+			this.projections.set(key, { ids, result, projection });
+			this.showQuality(projection);
+			return projection;
+		} catch (error) {
+			this.plugin.log.error(`projection: ${error instanceof Error ? error.message : String(error)}`);
+			this.showQuality(null);
+			return null;
+		}
+	}
+
+	private renderSpace(result: AnalysisResult, ids: string[], colours: string[], size: number[], edges: ExplorerEdge[], pos: { x: Float32Array; y: Float32Array; z: Float32Array } | null): void {
+		if (!this.spaceHost) return;
+		if (!this.space) {
+			const t = this.plugin.t;
+			this.space = new SpaceView(this.spaceHost, {
+				labels: {
+					canvas: t('explorer.spaceCanvas'),
+					noWebgl: t('explorer.noWebgl'),
+					shown: (shown, total) => t('map.shown', { shown, total }),
+					selected: (label) => t('map.selected', { label }),
+				},
+				onSelect: (id) => {
+					this.selected = id;
+					this.renderSide();
+				},
+				onOpen: (id) => {
+					this.openNote(id);
+				},
+			});
+		}
+		const index = new Map(ids.map((id, i) => [id, i]));
+		this.space.setData({
+			nodes: ids.map((id, i) => ({ id, label: this.label(id), x: pos ? pos.x[i]! : 0, y: pos ? pos.y[i]! : 0, z: pos ? pos.z[i]! : 0, colour: colours[i]!, size: size[i]! })),
+			edges: edges.filter((e) => this.state.edges.includes(e.kind)).map((e) => ({ a: e.a, b: e.b })),
+			areas:
+				this.state.colourBy === 'cluster'
+					? result.clusters.map((c) => ({ name: c.name, members: c.members.map((m) => index.get(m)).filter((i): i is number => i !== undefined) }))
+					: [],
+		});
+		if (this.fitNext) {
+			this.fitNext = false;
+			this.space.fitAll();
+		}
+		if (this.selected) this.space.select(this.selected);
 	}
 
 	/** Key of the current level, for the projections cache. */
@@ -627,6 +732,10 @@ export class ExplorerLeafView extends ItemView {
 
 	/** Moves the notes to the chosen layout, animated. */
 	private async changeLayout(): Promise<void> {
+		if (this.state.mode === '3d') {
+			this.renderMap();
+			return;
+		}
 		const result = this.current();
 		this.updateDragging();
 		if (this.state.layout !== 'physics') this.stopPhysics();
@@ -932,6 +1041,7 @@ export class ExplorerLeafView extends ItemView {
 		this.drift.path = [{ id: start, similarity: 1 }];
 		this.explorer?.setPath([start]);
 		this.explorer?.follow(start);
+		this.space?.select(start);
 		this.selected = start;
 		this.state.panel = 'note';
 		this.renderSide();
@@ -960,6 +1070,7 @@ export class ExplorerLeafView extends ItemView {
 		this.drift.path.push({ id, similarity: step.similarity });
 		this.explorer?.setPath(this.drift.path.map((p) => p.id));
 		this.explorer?.follow(id);
+		this.space?.select(id);
 		this.selected = id;
 		this.renderSide();
 		this.scheduleDrift();

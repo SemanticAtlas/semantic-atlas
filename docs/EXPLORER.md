@@ -14,6 +14,16 @@ Changing the layout moves the notes smoothly (instantly with reduced motion). Un
 
 > **Reading the map**: close notes are close in meaning. On a t-SNE or UMAP map, the distance between far groups and the size of groups mean little; PaCMAP keeps the layout of far groups only roughly.
 
+## Space (3D)
+
+**View: Space (3D)** shows the notes in three dimensions (t-SNE, UMAP or PaCMAP computed in 3D), with the same colours, sizes, links, cluster names (facing you, fainter when far), card, sub-maps and drift.
+
+- Drag to turn around, Shift-drag (or right-drag) to move, wheel to zoom.
+- On the keyboard (click the space first): arrows turn; W and S fly forward and back, A and D left and right, Q and E down and up; + and − zoom; 0 shows everything; N and P select the next and previous note; Enter opens it.
+- It needs WebGL 2; without it, a message suggests the map in 2D. The free physics in 3D comes later.
+
+3D is a way to explore: depth hides notes behind others and distances are seen in perspective. The measured quality of the map is shown as in 2D.
+
 ## Free physics
 
 The notes move, repel each other and settle, as in a usual graph view, with the colours, names and halos of the clusters. The simulation runs in a background worker and **stops when it is stable** or when the view is hidden: nothing runs at rest. With reduced motion, only the stable state is shown.
@@ -63,4 +73,4 @@ Your decisions are saved in the plugin's settings (they follow renamed notes) an
 
 ## Not yet
 
-Bringing small isolated groups closer and spreading overlapping notes (post-processing of the projections), WebGL above 2,000 notes, 3D and mobile adjustments come in later phases.
+Bringing small isolated groups closer and spreading overlapping notes (post-processing of the projections), WebGL for the 2D map above 2,000 notes and the free physics in 3D come later.

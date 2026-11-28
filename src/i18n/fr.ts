@@ -383,4 +383,9 @@ export const fr: Record<MessageKey, string> = {
 	"settings.share.now": "Écrire maintenant",
 	"settings.share.written": "Instantané de {notes} notes écrit.",
 	"axes.needsModel": "Les axes demandent le modèle sur cet appareil : l'instantané ne contient que les vecteurs des notes.",
+	"explorer.mode": "Vue",
+	"explorer.mode.2d": "Carte (2D)",
+	"explorer.mode.3d": "Espace (3D)",
+	"explorer.spaceCanvas": "Espace des notes par le sens, en trois dimensions. Glisser pour tourner, Maj et glisser pour déplacer, molette pour zoomer ; au clavier, les flèches tournent et les touches W, A, S, D, Q et E déplacent.",
+	"explorer.noWebgl": "Cet appareil ne peut pas dessiner en 3D (WebGL 2 n'est pas disponible). Utilisez la carte en 2D.",
 };

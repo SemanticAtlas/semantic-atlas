@@ -380,6 +380,11 @@ export const en = {
 	"settings.share.now": "Write now",
 	"settings.share.written": "Snapshot of {notes} notes written.",
 	"axes.needsModel": "The axes need the model on this device: the snapshot holds note vectors only.",
+	"explorer.mode": "View",
+	"explorer.mode.2d": "Map (2D)",
+	"explorer.mode.3d": "Space (3D)",
+	"explorer.spaceCanvas": "Space of the notes by meaning in three dimensions. Drag to turn, Shift-drag to move, wheel to zoom; on the keyboard, arrows turn it and letter keys fly through it (see the documentation).",
+	"explorer.noWebgl": "This device cannot draw in 3D (WebGL 2 is not available). Use the map in 2D.",
 } as const;
 
 export type MessageKey = keyof typeof en;

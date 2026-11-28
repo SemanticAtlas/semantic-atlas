@@ -163,7 +163,7 @@ export class AnalysisService {
 	 * A t-SNE, UMAP or PaCMAP map of the given notes (in that order), started from `previous`
 	 * positions when they cover most of them.
 	 */
-	async project(ids: readonly string[], method: ProjectionMethod, previous?: ReadonlyMap<string, readonly [number, number]>): Promise<ProjectionResult> {
+	async project(ids: readonly string[], method: ProjectionMethod, previous?: ReadonlyMap<string, readonly number[]>, dims: 2 | 3 = 2): Promise<ProjectionResult> {
 		const all = this.deps.index.noteVectors();
 		const row = new Map(all.ids.map((id, i) => [id, i]));
 		const kept = ids.filter((id) => row.has(id));
@@ -173,20 +173,22 @@ export class AnalysisService {
 			vectors.set(all.vectors.subarray(i * all.dims, (i + 1) * all.dims), r * all.dims);
 		});
 		const client = await this.engineClient();
-		const { projection } = await client.project({ ids: kept, vectors, dims: all.dims }, previous ? { method, seed: 1, previous } : { method, seed: 1 });
+		const { projection } = await client.project({ ids: kept, vectors, dims: all.dims }, previous ? { method, seed: 1, previous, dims } : { method, seed: 1, dims });
 		if (kept.length === ids.length) return projection;
 		// Notes no longer indexed: placed at the centre (rare: the index changed meanwhile).
 		const at = new Map(kept.map((id, r) => [id, r]));
 		const x = new Float32Array(ids.length);
 		const y = new Float32Array(ids.length);
+		const z = new Float32Array(dims === 3 ? ids.length : 0);
 		ids.forEach((id, i) => {
 			const r = at.get(id);
 			if (r !== undefined) {
 				x[i] = projection.x[r]!;
 				y[i] = projection.y[r]!;
+				if (dims === 3) z[i] = projection.z[r]!;
 			}
 		});
-		return { ...projection, x, y };
+		return { ...projection, x, y, z };
 	}
 
 	/**

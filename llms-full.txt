@@ -93,6 +93,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - index settings (version 2, migrated): title weight, passage length, excluded folders and tags, code blocks, mobile;
   - status bar progress;
   - tested in Obsidian 1.15.1 with 516 notes.
+- Explorer in 3D (view "Space (3D)"): t-SNE, UMAP and PaCMAP in three dimensions drawn with WebGL 2, orbit, pan, zoom and keyboard flight, cluster names facing the camera and fading with distance, card, drift and sub-maps; a message when WebGL 2 is missing. Uses @semanticatlas/core 0.11.1.
 - Phones and tablets: a computer can share a snapshot of the index (note vectors in 8-bit precision, JSON shards of at most 4 MB in a visible folder of the vault, off by default); a device without the model reads it read-only (related notes, landscape, explorer, search by words widened by meaning). Explorer on mobile: no halo by default, fewer links drawn.
 - Optional language model, off by default (OpenAI-compatible endpoint or Ollama; API key in Obsidian's secret storage): command "Name the clusters with the language model" shows what is sent (titles only) and where, then the proposed names and descriptions, applied only when kept ticked. Uses @semanticatlas/core 0.10.0.
 - Structure tab in the landscape: agreement of clusters, link communities, folders and main tags (AMI, ARI), links against degree-preserving random graphs, clusters without links, scattered folders, notes far from their folder. Uses @semanticatlas/core 0.9.0.
@@ -189,6 +190,16 @@ Changing the layout moves the notes smoothly (instantly with reduced motion). Un
 
 > **Reading the map**: close notes are close in meaning. On a t-SNE or UMAP map, the distance between far groups and the size of groups mean little; PaCMAP keeps the layout of far groups only roughly.
 
+## Space (3D)
+
+**View: Space (3D)** shows the notes in three dimensions (t-SNE, UMAP or PaCMAP computed in 3D), with the same colours, sizes, links, cluster names (facing you, fainter when far), card, sub-maps and drift.
+
+- Drag to turn around, Shift-drag (or right-drag) to move, wheel to zoom.
+- On the keyboard (click the space first): arrows turn; W and S fly forward and back, A and D left and right, Q and E down and up; + and − zoom; 0 shows everything; N and P select the next and previous note; Enter opens it.
+- It needs WebGL 2; without it, a message suggests the map in 2D. The free physics in 3D comes later.
+
+3D is a way to explore: depth hides notes behind others and distances are seen in perspective. The measured quality of the map is shown as in 2D.
+
 ## Free physics
 
 The notes move, repel each other and settle, as in a usual graph view, with the colours, names and halos of the clusters. The simulation runs in a background worker and **stops when it is stable** or when the view is hidden: nothing runs at rest. With reduced motion, only the stable state is shown.
@@ -238,7 +249,7 @@ Your decisions are saved in the plugin's settings (they follow renamed notes) an
 
 ## Not yet
 
-Bringing small isolated groups closer and spreading overlapping notes (post-processing of the projections), WebGL above 2,000 notes, 3D and mobile adjustments come in later phases.
+Bringing small isolated groups closer and spreading overlapping notes (post-processing of the projections), WebGL for the 2D map above 2,000 notes and the free physics in 3D come later.
 
 
 <!-- docs/LANDSCAPE.md -->
