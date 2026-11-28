@@ -431,7 +431,7 @@ export class ExplorerLeafView extends ItemView {
 		el.empty();
 		const a = this.plugin.analysis.getState();
 		if (!this.plugin.index.isReady() && !result) {
-			el.setText(this.t('landscape.notReady'));
+			el.setText(this.t(Platform.isMobile ? 'landscape.notReadyMobile' : 'landscape.notReady'));
 			const b = el.createEl('button', { text: this.t('related.setUpButton'), cls: 'mod-cta' });
 			b.addEventListener('click', () => void this.plugin.setUpIndex());
 		} else if (a.phase === 'running') el.setText(this.t('landscape.running'));

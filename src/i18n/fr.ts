@@ -388,4 +388,5 @@ export const fr: Record<MessageKey, string> = {
 	"explorer.mode.3d": "Espace (3D)",
 	"explorer.spaceCanvas": "Espace des notes par le sens, en trois dimensions. Glisser pour tourner, Maj et glisser pour déplacer, molette pour zoomer ; au clavier, les flèches tournent et les touches W, A, S, D, Q et E déplacent.",
 	"explorer.noWebgl": "Cet appareil ne peut pas dessiner en 3D (WebGL 2 n'est pas disponible). Utilisez la carte en 2D.",
+	"landscape.notReadyMobile": "L'index sémantique est désactivé sur cet appareil. Activez Partager l'index avec mes téléphones et tablettes sur un ordinateur, ou l'indexation sur téléphones et tablettes dans les réglages.",
 };

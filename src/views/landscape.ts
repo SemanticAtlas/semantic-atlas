@@ -3,7 +3,7 @@
  * "Quality of the analysis" panel. Everything comes from the last analysis; nothing here writes
  * to a note.
  */
-import { ItemView, TFile, setIcon, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
+import { ItemView, Platform, TFile, setIcon, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
 import { MapView, colourOf, type AnalysisResult, type Period } from '@semanticatlas/core';
 import type SemanticAtlasPlugin from '../main';
 import type { MessageKey } from '../i18n';
@@ -187,7 +187,7 @@ export class LandscapeView extends ItemView {
 		const a = this.plugin.analysis.getState();
 		const result = this.plugin.analysis.result();
 		if (!this.plugin.index.isReady() && !result) {
-			el.setText(this.t('landscape.notReady'));
+			el.setText(this.t(Platform.isMobile ? 'landscape.notReadyMobile' : 'landscape.notReady'));
 			const b = el.createEl('button', { text: this.t('related.setUpButton'), cls: 'mod-cta' });
 			b.addEventListener('click', () => void this.plugin.setUpIndex());
 			return;
