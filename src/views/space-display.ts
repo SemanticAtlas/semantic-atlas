@@ -7,10 +7,11 @@ export interface SpaceDisplay {
 	lighting: (typeof SPACE_LIGHTING)[number];
 	appearance: (typeof SPACE_APPEARANCES)[number];
 	exposure: number;
+	shadows: boolean;
 }
 
 export const DEFAULT_SPACE_DISPLAY: Readonly<SpaceDisplay> = Object.freeze({
-	projection: 'perspective', lighting: 'exterior', appearance: 'auto', exposure: 1,
+	projection: 'perspective', lighting: 'exterior', appearance: 'auto', exposure: 1, shadows: true,
 });
 
 export function readSpaceDisplay(value: unknown): SpaceDisplay {
@@ -22,5 +23,6 @@ export function readSpaceDisplay(value: unknown): SpaceDisplay {
 		lighting: oneOf(state.lighting, SPACE_LIGHTING, DEFAULT_SPACE_DISPLAY.lighting),
 		appearance: oneOf(state.appearance, SPACE_APPEARANCES, DEFAULT_SPACE_DISPLAY.appearance),
 		exposure: typeof state.exposure === 'number' && Number.isFinite(state.exposure) ? Math.min(2, Math.max(0.25, state.exposure)) : 1,
+		shadows: typeof state.shadows === 'boolean' ? state.shadows : DEFAULT_SPACE_DISPLAY.shadows,
 	};
 }

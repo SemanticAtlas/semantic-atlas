@@ -42,6 +42,7 @@ export class SpaceNavigation {
 	private readonly environmentButtons = new Map<'grid' | 'stars', HTMLButtonElement>();
 	private readonly displayInputs = new Map<keyof SpaceDisplay, HTMLSelectElement | HTMLInputElement>();
 	private exposureOutput: HTMLOutputElement | null = null;
+	private shadowInput: HTMLInputElement | null = null;
 	private displayValues: SpaceDisplay | null = null;
 	private frame: number | null = null;
 	private end = 0;
@@ -127,6 +128,14 @@ export class SpaceNavigation {
 			select('projection', SPACE_PROJECTIONS);
 			select('lighting', SPACE_LIGHTING);
 			select('appearance', SPACE_APPEARANCES);
+			const shadowLabel = details.createEl('label', { text: t('space.shadows') });
+			const shadows = shadowLabel.createEl('input', { type: 'checkbox' });
+			this.shadowInput = shadows;
+			shadows.checked = values.shadows;
+			shadows.addEventListener('change', () => {
+				values.shadows = shadows.checked;
+				display.change({ ...values });
+			});
 			const label = details.createEl('label', { text: t('space.exposure') });
 			const output = label.createEl('output', { text: values.exposure.toFixed(2) });
 			this.exposureOutput = output;
@@ -180,6 +189,7 @@ export class SpaceNavigation {
 	setDisplay(values: SpaceDisplay): void {
 		if (this.displayValues) Object.assign(this.displayValues, values);
 		for (const [key, input] of this.displayInputs) input.value = String(values[key]);
+		if (this.shadowInput) this.shadowInput.checked = values.shadows;
 		this.exposureOutput?.setText(values.exposure.toFixed(2));
 	}
 

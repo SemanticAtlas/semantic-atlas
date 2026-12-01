@@ -41,6 +41,7 @@ describe('3D widget adapter', () => {
 		class Element {
 			hidden = false;
 			value = '';
+			checked = false;
 			children: Element[] = [];
 			attributes = new Map<string, string>();
 			handlers = new Map<string, () => void>();
@@ -59,15 +60,20 @@ describe('3D widget adapter', () => {
 			}
 			setAttribute(key: string, value: string): void { this.attributes.set(key, value); }
 			getAttribute(key: string): string | null { return this.attributes.get(key) ?? null; }
+			setText(): void {}
 		}
 		const win = { performance: { now: () => 0 }, requestAnimationFrame: vi.fn(() => 1), cancelAnimationFrame: vi.fn() };
 		const host = Object.assign(new Element(), { ownerDocument: { defaultView: win } });
 		const view = { getViewState: () => state } as SpaceView;
 		const change = vi.fn();
 		const changeWidget = vi.fn();
+		const changeDisplay = vi.fn();
 		const navigation = new SpaceNavigation(host as unknown as HTMLElement, view, (key) => key, {
 			values: { grid: false, stars: false }, change,
-		}, undefined, false, { value: 'cube', change: changeWidget });
+		}, {
+			values: { projection: 'perspective', lighting: 'exterior', appearance: 'auto', exposure: 1, shadows: true },
+			change: changeDisplay,
+		}, false, { value: 'cube', change: changeWidget });
 		const root = host.children[0]!;
 		const input = root.children[0]!.children[0]!;
 		const hint = root.children[0]!.children[1]!;
@@ -94,6 +100,13 @@ describe('3D widget adapter', () => {
 		expect(root.hidden).toBe(false);
 		root.children[2]!.children[0]!.handlers.get('click')!();
 		expect(change).toHaveBeenCalledWith('grid', true);
+		const shadows = root.children[3]!.children[4]!.children[0]!;
+		expect(shadows.checked).toBe(true);
+		shadows.checked = false;
+		shadows.handlers.get('change')!();
+		expect(changeDisplay).toHaveBeenLastCalledWith(expect.objectContaining({ shadows: false }));
+		navigation.setDisplay({ projection: 'perspective', lighting: 'exterior', appearance: 'auto', exposure: 1, shadows: true });
+		expect(shadows.checked).toBe(true);
 		navigation.setWidgetVariant('cube');
 		expect(input.value).toBe('cube');
 		navigation.setWidgetVisible(true);
