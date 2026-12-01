@@ -8,7 +8,7 @@ Map your Obsidian vault by meaning, not only by links:
 - find related notes, search by meaning in a quick search or persistent sidebar, review suggested links and explore sub-maps or a path through nearby notes;
 - compare notes and clusters with interest axes you define, and inspect the quality of the analysis.
 
-Notes are processed on your device by default. Optional language-model requests may send the information shown in their confirmation to your chosen endpoint.
+Notes are processed on your device by default. Optional language-model requests may send the information disclosed before sending to your chosen endpoint.
 
 > **Status: early development.** Available today:
 > - the [link graph](docs/LINK-GRAPH.md), global or local, with configurable colours and sizes and notes not created yet;
@@ -56,7 +56,7 @@ Run **Set up the semantic index** to choose whether to download or import the mo
 
 | Capability | Use |
 |---|---|
-| Network | Model files are downloaded only after confirmation: granite from `github.com` (release `granite-r2-q8_0-v1` of SemanticAtlas/semantic-atlas-models), redirected to `release-assets.githubusercontent.com`; optional Qwen3 (computers only) from `huggingface.co`, redirected to its CDN. The dialog shows the source, size and license; versions are fixed and SHA-256 is checked. You can import the files instead. No notes are sent for model download. An **optional language model**, off by default, sends up to 25 central note titles per cluster, axis names and existing cluster names to your configured endpoint only after you request naming and confirm the displayed information. Experimental HyDE sends the confirmed query, which may contain selected note text, to that endpoint. |
+| Network | Model files are downloaded only after confirmation: granite from `github.com` (release `granite-r2-q8_0-v1` of SemanticAtlas/semantic-atlas-models), redirected to `release-assets.githubusercontent.com`; optional Qwen3 (computers only) from `huggingface.co`, redirected to its CDN. The dialog shows the source, size and license; versions are fixed and SHA-256 is checked. You can import the files instead. No notes are sent for model download. An **optional language model**, off by default, sends up to 25 central note titles per cluster, axis names and existing cluster names to your configured endpoint only after you request naming and confirm the displayed information. Experimental HyDE sends the confirmed query, which may contain selected note text, to that endpoint. The settings test sends a short greeting prompt, without vault content, when you press Test. |
 | File system and storage | Reads notes through Obsidian and saves plugin settings in `data.json`. Models, index and analysis are stored in IndexedDB on this device. Opening an unresolved note in the link graph creates it; **Link** on a suggestion adds a link at the end of a note. Optional index sharing writes JSON files in a visible vault folder (**Semantic Atlas** by default) and removes obsolete index shards there. These files contain note paths, content hashes and vectors, not note text; they are subject to your vault's sync. |
 | Clipboard | Writes links or explicitly selected sources and excerpts when you choose to copy them. Never reads the clipboard. |
 | Other capabilities | WebAssembly and Web Workers bundled in `main.js`, IndexedDB, Canvas 2D and WebGL 2 for the 3D view. The optional language model can use a key stored in Obsidian's secret storage. |

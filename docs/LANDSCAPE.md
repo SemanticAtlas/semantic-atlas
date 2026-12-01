@@ -46,6 +46,8 @@ A name given by hand is saved in the plugin's settings with the five most centra
 
 Off by default. In the settings, under **Language model (optional)**, choose an endpoint compatible with the OpenAI chat API (its address, model and API key; the key is kept in Obsidian's secret storage, never in the plugin's settings file) or Ollama on your computer.
 
+Use **Test** to send a short greeting prompt and check that the model returns a JSON chat response. The test sends no vault content, but a remote provider may charge for the request.
+
 Then **Name the clusters with the language model** (command, or the button of the **Clusters** tab):
 
 1. A dialog shows where the request goes, which model, and exactly what is sent: the titles of up to 25 central notes of each cluster, your interest axes and the names already given. No content of your notes is sent.

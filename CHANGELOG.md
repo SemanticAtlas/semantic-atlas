@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Test the configured language model with a short JSON chat request that contains no vault content.
 - Live indexing activity and progress in the status bar, ribbon, settings and semantic views, including on mobile.
 - Automatic, Economy, Balanced, Performance and Custom resource presets for indexing threads and shadows in new 3D views; existing manual threads and saved views are preserved.
 - 3D notes cast shadows on the ground and other notes, with an option to disable shadows in the display controls.

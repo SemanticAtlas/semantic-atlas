@@ -1,4 +1,4 @@
-import { App, Notice, Platform, PluginSettingTab, SecretComponent, Setting } from 'obsidian';
+import { App, Notice, Platform, PluginSettingTab, SecretComponent, Setting, requestUrl } from 'obsidian';
 import { DEFAULT_MODEL, MODELS, type ModelSpec } from '@semanticatlas/core';
 import { threadsFor } from '../indexing/threads';
 import { PERFORMANCE_PRESETS, performanceDefaults } from './performance';
@@ -7,6 +7,7 @@ import type SemanticAtlasPlugin from '../main';
 import { RIBBON_ACTIONS, type AnalysisSettings, type Axis, type DateSource, type IndexSettings, type LlmProvider, type LlmSettings } from './schema';
 import type { IndexState } from '../indexing/service';
 import { IndexProgress } from '../views/index-progress';
+import { LlmTestError, testLlm } from '../llm/test-connection';
 
 const lines = (text: string): string[] =>
 	text
@@ -163,6 +164,31 @@ export class SemanticAtlasSettingTab extends PluginSettingTab {
 					}),
 				);
 		}
+		const status = el.createEl('p', { cls: 'setting-item-description', attr: { 'aria-live': 'polite' } });
+		new Setting(el)
+			.setName(t('settings.llm.test.name'))
+			.setDesc(t('settings.llm.test.desc'))
+			.addButton((button) => button.setButtonText(t('settings.llm.test.button')).onClick(async () => {
+				const settings = { ...plugin.settings.llm };
+				button.setDisabled(true);
+				status.setText(t('settings.llm.test.waiting'));
+				try {
+					const key = settings.secretId ? this.app.secretStorage.getSecret(settings.secretId) : null;
+					await testLlm(settings, key, (request) => requestUrl({ ...request, throw: false }));
+					status.setText(t(JSON.stringify(settings) === JSON.stringify(plugin.settings.llm) ? 'settings.llm.test.success' : 'settings.llm.test.changed'));
+				} catch (error) {
+					if (JSON.stringify(settings) !== JSON.stringify(plugin.settings.llm)) {
+						status.setText(t('settings.llm.test.changed'));
+					} else if (error instanceof LlmTestError && error.reason === 'http') {
+						status.setText(t('settings.llm.test.http', { status: error.status ?? 0 }));
+					} else {
+						const reason = error instanceof LlmTestError ? error.reason : 'network';
+						status.setText(t(`settings.llm.test.${reason}`));
+					}
+				} finally {
+					button.setDisabled(false);
+				}
+			}));
 	}
 
 	private displayAnalysis(el: HTMLElement): void {

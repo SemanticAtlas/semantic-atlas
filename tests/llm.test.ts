@@ -1,10 +1,42 @@
 import { describe, expect, it } from 'vitest';
 import { answerText, llmRequest } from '../src/llm/client';
+import { LlmTestError, testLlm } from '../src/llm/test-connection';
 import { migrateSettings, DEFAULT_SETTINGS } from '../src/settings/schema';
 import { nameCluster, namedClusters } from '../src/analysis/snapshot';
 import type { AnalysisResult } from '@semanticatlas/core';
 
 const prompt = { system: 'S', user: 'U', sentTitles: 1 };
+
+describe('language model test', () => {
+	const settings = { provider: 'openai' as const, baseUrl: 'https://api.example.org/v1', model: 'm', secretId: 'key' };
+
+	it('tests the configured chat endpoint without sending vault content', async () => {
+		await testLlm(settings, 'secret', async (request) => {
+			expect(request.url).toBe('https://api.example.org/v1/chat/completions');
+			expect(request.headers.Authorization).toBe('Bearer secret');
+			const body = JSON.parse(request.body) as { messages: { role: string; content: string }[] };
+			expect(body.messages).toEqual([
+				{ role: 'system', content: 'Return a JSON object with a non-empty string field named "reply".' },
+				{ role: 'user', content: 'Reply with a short greeting.' },
+			]);
+			return { status: 200, json: { choices: [{ message: { content: '{"reply":"Hello"}' } }] } };
+		});
+		await testLlm({ ...settings, provider: 'ollama' }, null, async (request) => {
+			expect(request.url).toBe('https://api.example.org/v1/api/chat');
+			return { status: 200, json: { message: { content: '{"reply":"Hello"}' } } };
+		});
+	});
+
+	it('reports configuration, HTTP, invalid responses and network errors without leaking details', async () => {
+		await expect(testLlm({ ...settings, model: '' }, null, async () => { throw new Error('must not send'); })).rejects.toMatchObject({ reason: 'configuration' });
+		await expect(testLlm(settings, null, async () => ({ status: 401, json: null }))).rejects.toMatchObject({ reason: 'http', status: 401 });
+		for (const content of ['not json', '{}', '{"reply":"  "}']) {
+			await expect(testLlm(settings, null, async () => ({ status: 200, json: { choices: [{ message: { content } }] } }))).rejects.toMatchObject({ reason: 'response' });
+		}
+		await expect(testLlm(settings, null, async () => ({ status: 200, get json(): unknown { throw new Error('invalid JSON'); } }))).rejects.toMatchObject({ reason: 'response' });
+		await expect(testLlm(settings, null, async () => { throw new Error('secret'); })).rejects.toEqual(new LlmTestError('network'));
+	});
+});
 
 describe('llmRequest', () => {
 	it('calls an OpenAI-compatible endpoint with the key and a JSON answer', () => {
