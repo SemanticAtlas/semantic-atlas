@@ -14,23 +14,27 @@ Everything is computed on your device. By default, no data leaves it.
 > **Status: early development.** Available today:
 > - the [link graph](docs/LINK-GRAPH.md), global or local, with notes not created yet as an option;
 > - the [semantic index](docs/SEMANTIC-INDEX.md): related notes, search by meaning, random close note;
-> - the [landscape](docs/LANDSCAPE.md): map of the themes, clusters you can rename, themes over time, interest axes and the quality of the analysis;
-> - the [explorer](docs/EXPLORER.md): notes by meaning coloured by any signal, suggested links checked on your own links, drift.
+> - the [landscape](docs/LANDSCAPE.md): map of the themes, clusters you can rename, themes over time, interest axes, structure and the quality of the analysis;
+> - the [explorer](docs/EXPLORER.md): 2D and 3D projections, free physics, sub-maps, suggested links and drift.
 >
-> Projections, sub-maps, free physics and 3D are not available yet. See [the specification](docs/SPEC.md) and the [changelog](CHANGELOG.md).
+> See the documentation for limitations, [the specification](docs/SPEC.md) and the [changelog](CHANGELOG.md).
+
+![Landscape view in a demonstration vault](docs/screenshots/desktop/landscape.png)
 
 ## Installation
 
-Not yet published in the community directory. To try a development build, copy `main.js`, `manifest.json` and `styles.css` from a release into `<vault>/<config folder>/plugins/semantic-atlas/`, then enable the plugin in **Settings → Community plugins**.
+Not yet published in the community directory. For a development build, run `npm ci` and `npm run build`, then copy `main.js`, `manifest.json` and `styles.css` into `<vault>/<config folder>/plugins/semantic-atlas/`. Enable the plugin in **Settings → Community plugins**. Once a release is available, the same files can be obtained from its assets.
+
+Run **Set up the semantic index** to choose whether to download or import the model. Indexing is off by default. See the [semantic index guide](docs/SEMANTIC-INDEX.md) for setup and mobile use.
 
 ## Declarations
 
-| Capability | Current version | Planned |
-|---|---|---|
-| Network | Only to download the embedding model, **once, after you click and confirm**. The files come from `github.com` (release `granite-r2-q8_0-v1` of SemanticAtlas/semantic-atlas-models), which redirects to `release-assets.githubusercontent.com`. If you choose the optional **Qwen3** model in the settings (computers only), its official files come instead from `huggingface.co` (Qwen/Qwen3-Embedding-0.6B and its GGUF, at a fixed commit), which redirects to `*.cdn.hf.co`. The address, size and license are shown first, the version is fixed, and each file's SHA-256 is checked. Nothing about your notes is sent. The model can also be imported from files, with no network at all. **Optional language model, off by default**: if you configure one (an endpoint compatible with the OpenAI API, or Ollama on your computer), the titles of up to 25 central notes per cluster, your axis names and the cluster names already given are sent to the address you entered, only when you ask to name the clusters and after you saw exactly what is sent; no note content. | — |
-| File system | Reads notes through Obsidian (cached content and metadata cache). Writes only the plugin settings (`data.json`). The model and the index are kept in the app's IndexedDB on this device, outside the vault. Creates a note only when you open a note that does not exist yet from the link graph, as clicking an unresolved link does. Changes a note only when you press **Link** on a suggested link in the explorer: a link is added on a new line at the end of the note. If you turn on **Share the index with my phones and tablets** (off by default), writes JSON files of note vectors (no text) into one visible folder of the vault (**Semantic Atlas** by default), and nothing else. | Reads notes through the Obsidian API; changes a note only after an explicit action of yours; optional index snapshot in a visible folder of the vault; index cache in IndexedDB on the device. Nothing outside the vault. |
-| Clipboard | Writes only when you click **Copy as links** in Related notes. Never reads it. | Writes only when you choose "copy" (list of links, context for an assistant). Never reads it. |
-| Other capabilities | WebAssembly (the Semantic Atlas engine and its embedding module, embedded in `main.js`), a background Web Worker for embeddings, IndexedDB, and a canvas for the link graph. | Web Workers and WebAssembly bundled in `main.js`; WebGL for maps. |
+| Capability | Use |
+|---|---|
+| Network | Model files are downloaded only after confirmation: granite from `github.com` (release `granite-r2-q8_0-v1` of SemanticAtlas/semantic-atlas-models), redirected to `release-assets.githubusercontent.com`; optional Qwen3 (computers only) from `huggingface.co`, redirected to its CDN. The dialog shows the source, size and license; versions are fixed and SHA-256 is checked. You can import the files instead. No notes are sent for model download. An **optional language model**, off by default, sends up to 25 central note titles per cluster, axis names and existing cluster names to your configured endpoint only after you request naming and confirm the displayed information. No note content is sent. |
+| File system and storage | Reads notes through Obsidian and saves plugin settings in `data.json`. Models, index and analysis are stored in IndexedDB on this device. Opening an unresolved note in the link graph creates it; **Link** on a suggestion adds a link at the end of a note. Optional index sharing writes JSON files in a visible vault folder (**Semantic Atlas** by default) and removes obsolete index shards there. These files contain note paths, content hashes and vectors, not note text; they are subject to your vault's sync. |
+| Clipboard | Writes a list of links only when you choose to copy in Related notes or the explorer's drift. Never reads the clipboard. |
+| Other capabilities | WebAssembly and Web Workers bundled in `main.js`, IndexedDB, Canvas 2D and WebGL 2 for the 3D view. The optional language model can use a key stored in Obsidian's secret storage. |
 
 ## Credits
 

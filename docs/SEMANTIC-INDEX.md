@@ -23,7 +23,7 @@ Measured in Obsidian 1.15.1 on Linux, on a 6-core computer (one fast core and fo
 
 Qwen3 gives better maps and search across languages: on the S2 test set, with per-language centring, topic purity of the 10 closest notes 0.731 against 0.705 for granite, title search across French and English 0.912 against 0.854, translations alike. It is about 10 times slower, so it suits a vault you index once and then follow note by note. Its vectors are cut to their first 512 dimensions (the model is trained for it). Queries carry the model's retrieval instruction; notes none.
 
-Qwen3's files are the official ones, downloaded from [Hugging Face](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF) at a fixed commit (`370f27d7` for the GGUF Q8_0 weights, `97b0c614` for the tokenizer and configuration), which redirects to its CDN (`*.cdn.hf.co`); each file's SHA-256 is checked, as for granite. **Import files…** accepts the same three files: `Qwen3-Embedding-0.6B-Q8_0.gguf`, `tokenizer.json` and `config.json`.
+Qwen3's files are the official ones, downloaded from [Hugging Face](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF) at a fixed commit (`370f27d7` for the GGUF Q8_0 weights, `97b0c614` for the tokenizer and configuration), which redirects to its CDN (`*.cdn.hf.co`); each file's SHA-256 is checked, as for granite. **Import files…** accepts the same three files: the Q8_0 weights, tokenizer and configuration, recognised by their hashes.
 
 On a phone or tablet, Qwen3 is not offered and granite is used. A snapshot of the index shared by a computer keeps the model it was made with: the phone reads it whatever its own setting.
 
@@ -69,7 +69,7 @@ The score is the cosine similarity between notes. It ranks the results of one no
 ## Limits of this version
 
 - Indexing a large vault takes time: about 3 notes per second with granite on a computer, so 20,000 notes take about 2 hours; Qwen3 is about 10 times slower. It runs in the background and can be paused.
-- **Mobile**: off by default (memory and battery). The index of a desktop is not shared with the phone yet.
+- **Mobile**: indexing is off by default (memory and battery). Sharing a desktop index is optional; see below.
 - **Related notes view**: pinning or hiding a result is not available yet.
 - **Search**: no stemming yet.
 
@@ -77,7 +77,7 @@ The score is the cosine similarity between notes. It ranks the results of one no
 
 By default the index does not run on phones and tablets (memory and battery). Two ways to use it there:
 
-- **Share the index from a computer** (setting **Share the index with my phones and tablets**, off by default): a minute after indexing, the computer writes a snapshot of the index into a visible folder of the vault (**Semantic Atlas** by default; JSON files of at most 4 MB, about 0.65 KB a note: the note vectors in 8-bit precision, no text). Your sync brings it to the other devices. A device without the model reads it, read-only: related notes (without passages), the landscape and the explorer work, and search by words is widened by meaning (the notes closest to the best word matches). Interest axes need the model and are not available there. With Obsidian Sync, turn on the sync of other file types. **Write now** writes it at once.
+- **Share the index from a computer** (setting **Share the index with my phones and tablets**, off by default): a minute after indexing, the computer writes a snapshot of the index into a visible folder of the vault (**Semantic Atlas** by default; JSON files of at most 4 MB, about 0.65 KB a note). It contains note paths, content hashes and vectors in 8-bit precision, but not note text. Your sync brings it to the other devices. A device without the model reads it, read-only: related notes (without passages), the landscape and the explorer work, and search by words is widened by meaning (the notes closest to the best word matches). Interest axes need the model and are not available there. With Obsidian Sync, turn on the sync of other file types. **Write now** writes it at once. Clearing local plugin data does not delete the shared folder; remove it from the vault separately if no longer needed.
 - **Index on the device** (setting **Index on phones and tablets**): the model is downloaded there too (about 129 MB) and the device indexes on its own.
 
 Measured on 516 notes: snapshot of 337 KB written in 0.1 s; related notes read from it match the full index.

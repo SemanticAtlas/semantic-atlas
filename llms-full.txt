@@ -16,23 +16,27 @@ Everything is computed on your device. By default, no data leaves it.
 > **Status: early development.** Available today:
 > - the [link graph](docs/LINK-GRAPH.md), global or local, with notes not created yet as an option;
 > - the [semantic index](docs/SEMANTIC-INDEX.md): related notes, search by meaning, random close note;
-> - the [landscape](docs/LANDSCAPE.md): map of the themes, clusters you can rename, themes over time, interest axes and the quality of the analysis;
-> - the [explorer](docs/EXPLORER.md): notes by meaning coloured by any signal, suggested links checked on your own links, drift.
+> - the [landscape](docs/LANDSCAPE.md): map of the themes, clusters you can rename, themes over time, interest axes, structure and the quality of the analysis;
+> - the [explorer](docs/EXPLORER.md): 2D and 3D projections, free physics, sub-maps, suggested links and drift.
 >
-> Projections, sub-maps, free physics and 3D are not available yet. See [the specification](docs/SPEC.md) and the [changelog](CHANGELOG.md).
+> See the documentation for limitations, [the specification](docs/SPEC.md) and the [changelog](CHANGELOG.md).
+
+![Landscape view in a demonstration vault](docs/screenshots/desktop/landscape.png)
 
 ## Installation
 
-Not yet published in the community directory. To try a development build, copy `main.js`, `manifest.json` and `styles.css` from a release into `<vault>/<config folder>/plugins/semantic-atlas/`, then enable the plugin in **Settings → Community plugins**.
+Not yet published in the community directory. For a development build, run `npm ci` and `npm run build`, then copy `main.js`, `manifest.json` and `styles.css` into `<vault>/<config folder>/plugins/semantic-atlas/`. Enable the plugin in **Settings → Community plugins**. Once a release is available, the same files can be obtained from its assets.
+
+Run **Set up the semantic index** to choose whether to download or import the model. Indexing is off by default. See the [semantic index guide](docs/SEMANTIC-INDEX.md) for setup and mobile use.
 
 ## Declarations
 
-| Capability | Current version | Planned |
-|---|---|---|
-| Network | Only to download the embedding model, **once, after you click and confirm**. The files come from `github.com` (release `granite-r2-q8_0-v1` of SemanticAtlas/semantic-atlas-models), which redirects to `release-assets.githubusercontent.com`. If you choose the optional **Qwen3** model in the settings (computers only), its official files come instead from `huggingface.co` (Qwen/Qwen3-Embedding-0.6B and its GGUF, at a fixed commit), which redirects to `*.cdn.hf.co`. The address, size and license are shown first, the version is fixed, and each file's SHA-256 is checked. Nothing about your notes is sent. The model can also be imported from files, with no network at all. **Optional language model, off by default**: if you configure one (an endpoint compatible with the OpenAI API, or Ollama on your computer), the titles of up to 25 central notes per cluster, your axis names and the cluster names already given are sent to the address you entered, only when you ask to name the clusters and after you saw exactly what is sent; no note content. | — |
-| File system | Reads notes through Obsidian (cached content and metadata cache). Writes only the plugin settings (`data.json`). The model and the index are kept in the app's IndexedDB on this device, outside the vault. Creates a note only when you open a note that does not exist yet from the link graph, as clicking an unresolved link does. Changes a note only when you press **Link** on a suggested link in the explorer: a link is added on a new line at the end of the note. If you turn on **Share the index with my phones and tablets** (off by default), writes JSON files of note vectors (no text) into one visible folder of the vault (**Semantic Atlas** by default), and nothing else. | Reads notes through the Obsidian API; changes a note only after an explicit action of yours; optional index snapshot in a visible folder of the vault; index cache in IndexedDB on the device. Nothing outside the vault. |
-| Clipboard | Writes only when you click **Copy as links** in Related notes. Never reads it. | Writes only when you choose "copy" (list of links, context for an assistant). Never reads it. |
-| Other capabilities | WebAssembly (the Semantic Atlas engine and its embedding module, embedded in `main.js`), a background Web Worker for embeddings, IndexedDB, and a canvas for the link graph. | Web Workers and WebAssembly bundled in `main.js`; WebGL for maps. |
+| Capability | Use |
+|---|---|
+| Network | Model files are downloaded only after confirmation: granite from `github.com` (release `granite-r2-q8_0-v1` of SemanticAtlas/semantic-atlas-models), redirected to `release-assets.githubusercontent.com`; optional Qwen3 (computers only) from `huggingface.co`, redirected to its CDN. The dialog shows the source, size and license; versions are fixed and SHA-256 is checked. You can import the files instead. No notes are sent for model download. An **optional language model**, off by default, sends up to 25 central note titles per cluster, axis names and existing cluster names to your configured endpoint only after you request naming and confirm the displayed information. No note content is sent. |
+| File system and storage | Reads notes through Obsidian and saves plugin settings in `data.json`. Models, index and analysis are stored in IndexedDB on this device. Opening an unresolved note in the link graph creates it; **Link** on a suggestion adds a link at the end of a note. Optional index sharing writes JSON files in a visible vault folder (**Semantic Atlas** by default) and removes obsolete index shards there. These files contain note paths, content hashes and vectors, not note text; they are subject to your vault's sync. |
+| Clipboard | Writes a list of links only when you choose to copy in Related notes or the explorer's drift. Never reads the clipboard. |
+| Other capabilities | WebAssembly and Web Workers bundled in `main.js`, IndexedDB, Canvas 2D and WebGL 2 for the 3D view. The optional language model can use a key stored in Obsidian's secret storage. |
 
 ## Credits
 
@@ -141,21 +145,21 @@ This page describes the code as it is. The target architecture is in [SPEC.md, s
 | `src/views/related.ts`, `search-modal.ts`, `model-modal.ts` | Related notes view, search, model and clear-data dialogs | yes |
 | `src/analysis/snapshot.ts`, `quality.ts`, `tables.ts`, `docs.ts` | Snapshot of an analysis and names given by hand, quality report, tables over time and against axes, text used for names | no |
 | `src/analysis/service.ts` | Runs the analysis in its worker after indexing, keeps the result and snapshot, renames clusters, embeds the axes | yes |
-| `src/views/landscape.ts` | Landscape view: map, clusters, over time, axes, quality panel | yes |
+| `src/views/landscape.ts` | Landscape view: map, clusters, over time, structure, axes, quality panel | yes |
 | `src/llm/client.ts` | Requests to the optional language model (OpenAI-compatible or Ollama) and reading of the answer | no |
 | `src/views/llm-modal.ts` | Consent and proposals of the language model's cluster names | yes |
 | `src/explorer/submap.ts` | Notes of a sub-map (cluster, folder, tag, notes shown, drift path; 20 to 2,000) | no |
 | `src/explorer/variables.ts` | Values of "Colour by" and "Size by" for each note, shared words of two notes | no |
 | `src/views/explorer.ts` | Explorer view: map, card, suggested links and their actions, drift | yes |
 
-The embedding worker (`@semanticatlas/core/embed-worker`) and the analysis worker (`@semanticatlas/core/analysis-worker`) are bundled on their own by esbuild, inlined in `main.js` as text and started from blob URLs. The analysis worker receives a copy of the engine's `engine.wasm`. The engine's `embed.wasm` is embedded (esbuild `binary` loader) and handed to the worker. The model files come from IndexedDB.
+The embedding, analysis and physics workers from `@semanticatlas/core` are bundled on their own by esbuild, inlined in `main.js` as text and started from blob URLs. The analysis worker receives a copy of the engine's `engine.wasm`. The engine's `embed.wasm` is embedded (esbuild `binary` loader) and handed to the worker; the multithreaded embedding module is embedded gzipped. The model files come from IndexedDB.
 
 The link graph uses `RelationsView` from `@semanticatlas/core`. The engine's WebAssembly module is embedded in `main.js` (esbuild `binary` loader) and loaded on first use, not at start-up. Both packages are git dependencies pinned to their distribution tags.
 
 ## Settings format (`data.json`)
 
 ```json
-{ "version": 3, "debug": false, "index": { "enabled": false, "onMobile": false, "titleWeight": 0.2, "maxChunkTokens": 256, "overlapTokens": 32, "minTokens": 8, "excludeFolders": [], "excludeTags": [], "includeCode": false, "dateProperty": "", "workers": 1, "share": false, "shareFolder": "Semantic Atlas" }, "analysis": { "resolution": 1, "axes": [{ "name": "Music", "description": "instruments, jazz, concerts" }], "names": [{ "name": "My name", "anchors": ["Music/Jazz.md", "Music/Bebop.md"] }], "dateSource": "modified", "judged": [] }, "llm": { "provider": "off", "baseUrl": "", "model": "", "secretId": "" } }
+{ "version": 3, "debug": false, "index": { "enabled": false, "onMobile": false, "titleWeight": 0.2, "maxChunkTokens": 256, "overlapTokens": 32, "minTokens": 8, "excludeFolders": [], "excludeTags": [], "includeCode": false, "dateProperty": "", "threads": 0, "model": "granite-r2-q8_0", "share": false, "shareFolder": "Semantic Atlas" }, "analysis": { "resolution": 1, "axes": [{ "name": "Music", "description": "instruments, jazz, concerts" }], "names": [{ "name": "My name", "anchors": ["Music/Jazz.md", "Music/Bebop.md"] }], "dateSource": "modified", "judged": [] }, "llm": { "provider": "off", "baseUrl": "", "model": "", "secretId": "" } }
 ```
 
 - `version` (integer): schema version. Missing means version 0, migrated to 1 with the fields kept; version 1 is migrated to 2 by adding `index` with its defaults, and version 2 to 3 by adding `analysis`. `analysis.names` holds the names given by hand, each with the paths of the most central notes of its cluster (cluster identifiers are local to a device).
@@ -387,7 +391,7 @@ In Obsidian 1.15.1 (desktop, Linux) on a generated test vault: global and local 
 ## Limits of this version
 
 - The drawing is Canvas 2D and the simulation runs in the interface thread. That suits a few thousand notes; larger vaults will get WebGL and a worker.
-- Notes are not coloured by theme yet: clustering by meaning comes with the semantic index.
+- The link graph does not colour notes by semantic cluster; use the landscape or explorer for that.
 - There is no long-press pinning on touch screens.
 
 
@@ -398,6 +402,37 @@ In Obsidian 1.15.1 (desktop, Linux) on a generated test vault: global and local 
 Every measure shown by Semantic Atlas has an entry here: definition, layer used, complexity, validity limit and reference. A measure without an entry must not be displayed.
 
 No measure is implemented yet. The planned measures and their acceptance thresholds are listed in [SPEC.md, section 8](SPEC.md#8-plan-dévaluation).
+
+
+<!-- docs/PUBLICATION.md -->
+
+# Publication checklist
+
+This is the release runbook for the first Obsidian community submission, not a claim that the plugin has been approved. The [specification](SPEC.md#10-plan-de-phases-révisé) also calls for a website and ten screenshots.
+
+## Before release
+
+- [ ] Review the [developer policies](https://docs.obsidian.md/Developer+policies) and [plugin submission requirements](https://docs.obsidian.md/Plugins/Releasing/Submission+requirements+for+plugins); check the README declarations against the release.
+- [ ] Run `just check` on the release commit and review any warnings. Check that the release version matches in `package.json`, `manifest.json` and `versions.json`, and that the identifier and name are still available in the directory.
+- [ ] Exercise installation, model consent and offline import, indexing, the views, optional language-model consent, data clearing and reload in Obsidian. Check both desktop and mobile, including a shared index and a locally indexed device; record the app and OS versions and any limitations. The declared minimum Obsidian version also needs verification.
+  - Desktop smoke check: Obsidian **1.11.4**, Linux with software rendering, synthetic 25-note vault. Model consent and download, indexing, analysis, related notes, link graph, landscape and explorer in 2D and 3D worked. This does not cover offline import, reload, data clearing, language-model consent, mobile or physical GPU compatibility.
+- [x] Prepare five desktop screenshots at **1200 × 800**. The PNGs in [`screenshots/desktop/`](screenshots/desktop/) show related notes, landscape, explorer, link graph and model consent. They were captured from Obsidian 1.15.1 on Linux using a 1200 × 800 desktop viewport and a synthetic 25-note vault; no private notes are included.
+- [ ] Prepare five mobile screenshots at **900 × 1600** from the real mobile application, using an expendable vault with publishable content. Record the device, app version and vault used. Do not represent an untested device or unavailable view as working. The directory accepts JPEG, PNG or WebP up to 5 MB each.
+- [ ] Update the [website repository](https://github.com/SemanticAtlas/semanticatlas.github.io) and its privacy page to match the release, add the verified screenshots, and check its build and deployment. The website is maintained separately.
+- [ ] Review release notes and licensing, including the bundled WebAssembly and downloaded model attribution. The embedded multithreaded WebAssembly is gzip-compressed and base64-encoded at build time; its source and build scripts are in [semantic-atlas-engine](https://github.com/SemanticAtlas/semantic-atlas-engine), not downloaded at runtime.
+
+## Release and directory
+
+Follow the current [official submission guide](https://docs.obsidian.md/Plugins/Releasing/Submit+your+plugin); do not rely on an old pull-request-based process.
+
+1. Commit and push the reviewed release version to the default branch. The directory reads its manifest from that branch.
+2. Push a tag exactly matching the manifest version (`x.y.z`). The release workflow builds, checks the size, attests `main.js` and `styles.css`, and creates a **draft** release with `main.js`, `manifest.json` and `styles.css`. Review its assets, attestation and release notes, then publish it.
+3. Sign in to [community.obsidian.md](https://community.obsidian.md), connect the GitHub account and add the repository under **Plugins → New plugin**. Choose the owner and review the required policy and support commitments.
+4. On the entry, **Review branch → Run preview scan** can scan a branch, tag or commit before a release. Review its results as well as the release scan, correct errors, and complete publication through the directory. Record the results; a local lint pass is not the directory scan or an approval. Address subsequent feedback with a new version and release. Add screenshots in **Edit listing**.
+
+## Current blockers
+
+No plugin release or directory submission has been created as part of this preparation. Mobile screenshots and verification, minimum-version verification, website synchronization, the directory scan and release review remain to be completed. The directory requires an Obsidian account linked to an authorized GitHub account.
 
 
 <!-- docs/SEMANTIC-INDEX.md -->
@@ -427,7 +462,7 @@ Measured in Obsidian 1.15.1 on Linux, on a 6-core computer (one fast core and fo
 
 Qwen3 gives better maps and search across languages: on the S2 test set, with per-language centring, topic purity of the 10 closest notes 0.731 against 0.705 for granite, title search across French and English 0.912 against 0.854, translations alike. It is about 10 times slower, so it suits a vault you index once and then follow note by note. Its vectors are cut to their first 512 dimensions (the model is trained for it). Queries carry the model's retrieval instruction; notes none.
 
-Qwen3's files are the official ones, downloaded from [Hugging Face](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF) at a fixed commit (`370f27d7` for the GGUF Q8_0 weights, `97b0c614` for the tokenizer and configuration), which redirects to its CDN (`*.cdn.hf.co`); each file's SHA-256 is checked, as for granite. **Import files…** accepts the same three files: `Qwen3-Embedding-0.6B-Q8_0.gguf`, `tokenizer.json` and `config.json`.
+Qwen3's files are the official ones, downloaded from [Hugging Face](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF) at a fixed commit (`370f27d7` for the GGUF Q8_0 weights, `97b0c614` for the tokenizer and configuration), which redirects to its CDN (`*.cdn.hf.co`); each file's SHA-256 is checked, as for granite. **Import files…** accepts the same three files: the Q8_0 weights, tokenizer and configuration, recognised by their hashes.
 
 On a phone or tablet, Qwen3 is not offered and granite is used. A snapshot of the index shared by a computer keeps the model it was made with: the phone reads it whatever its own setting.
 
@@ -473,7 +508,7 @@ The score is the cosine similarity between notes. It ranks the results of one no
 ## Limits of this version
 
 - Indexing a large vault takes time: about 3 notes per second with granite on a computer, so 20,000 notes take about 2 hours; Qwen3 is about 10 times slower. It runs in the background and can be paused.
-- **Mobile**: off by default (memory and battery). The index of a desktop is not shared with the phone yet.
+- **Mobile**: indexing is off by default (memory and battery). Sharing a desktop index is optional; see below.
 - **Related notes view**: pinning or hiding a result is not available yet.
 - **Search**: no stemming yet.
 
@@ -481,7 +516,7 @@ The score is the cosine similarity between notes. It ranks the results of one no
 
 By default the index does not run on phones and tablets (memory and battery). Two ways to use it there:
 
-- **Share the index from a computer** (setting **Share the index with my phones and tablets**, off by default): a minute after indexing, the computer writes a snapshot of the index into a visible folder of the vault (**Semantic Atlas** by default; JSON files of at most 4 MB, about 0.65 KB a note: the note vectors in 8-bit precision, no text). Your sync brings it to the other devices. A device without the model reads it, read-only: related notes (without passages), the landscape and the explorer work, and search by words is widened by meaning (the notes closest to the best word matches). Interest axes need the model and are not available there. With Obsidian Sync, turn on the sync of other file types. **Write now** writes it at once.
+- **Share the index from a computer** (setting **Share the index with my phones and tablets**, off by default): a minute after indexing, the computer writes a snapshot of the index into a visible folder of the vault (**Semantic Atlas** by default; JSON files of at most 4 MB, about 0.65 KB a note). It contains note paths, content hashes and vectors in 8-bit precision, but not note text. Your sync brings it to the other devices. A device without the model reads it, read-only: related notes (without passages), the landscape and the explorer work, and search by words is widened by meaning (the notes closest to the best word matches). Interest axes need the model and are not available there. With Obsidian Sync, turn on the sync of other file types. **Write now** writes it at once. Clearing local plugin data does not delete the shared folder; remove it from the vault separately if no longer needed.
 - **Index on the device** (setting **Index on phones and tablets**): the model is downloaded there too (about 129 MB) and the device indexes on its own.
 
 Measured on 516 notes: snapshot of 337 KB written in 0.1 s; related notes read from it match the full index.

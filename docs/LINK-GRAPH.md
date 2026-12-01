@@ -60,5 +60,5 @@ In Obsidian 1.15.1 (desktop, Linux) on a generated test vault: global and local 
 ## Limits of this version
 
 - The drawing is Canvas 2D and the simulation runs in the interface thread. That suits a few thousand notes; larger vaults will get WebGL and a worker.
-- Notes are not coloured by theme yet: clustering by meaning comes with the semantic index.
+- The link graph does not colour notes by semantic cluster; use the landscape or explorer for that.
 - There is no long-press pinning on touch screens.
