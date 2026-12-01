@@ -20,6 +20,10 @@ Notes are processed on your device by default. Optional language-model requests 
 
 ## Explore the atlas
 
+Review notes related to the current note, with matching passages and links back to their sources.
+
+![Related notes and passages alongside an Obsidian note](docs/screenshots/desktop/related-notes.png)
+
 The link graph shows explicit links, coloured by semantic cluster when an analysis is available. Choose note colours and sizes and visible link layers, add semantic-neighbour and suggested-link overlays, and adjust the layout forces.
 
 ![Link graph coloured by semantic cluster in a demonstration vault](docs/screenshots/desktop/link-graph.png)
@@ -28,9 +32,19 @@ The explorer maps notes by meaning, with adjustable forces, cluster cohesion and
 
 ![Semantic map with cluster colours and force controls](docs/screenshots/desktop/physics.png)
 
-Explore [2D projections](docs/screenshots/desktop/explorer.png), [3D space](docs/screenshots/desktop/space-3d.png) and [cluster cards](docs/screenshots/desktop/clusters.png). These screenshots use a synthetic demonstration vault.
+The landscape groups related notes into themes and shows their distribution.
+
+![Landscape of semantic clusters in a demonstration vault](docs/screenshots/desktop/landscape.png)
+
+Explore the same notes in 3D.
+
+![Three-dimensional semantic map coloured by cluster](docs/screenshots/desktop/space-3d.png)
+
+See also [2D projections](docs/screenshots/desktop/explorer.png) and [cluster cards](docs/screenshots/desktop/clusters.png). These screenshots use a synthetic demonstration vault.
 
 On mobile, see the [link graph](docs/screenshots/mobile/graph.png), [explorer](docs/screenshots/mobile/explorer.png) and [landscape](docs/screenshots/mobile/landscape.png) from the same demonstration vault.
+
+For more desktop and mobile captures, see the [Obsidian feature gallery](https://semanticatlas.github.io/obsidian/).
 
 ## Installation
 
