@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest';
+import { createTranslator } from '../src/i18n';
+import type { IndexState } from '../src/indexing/service';
+import { IndexProgress } from '../src/views/index-progress';
+
+class Element {
+	hidden = false;
+	className = '';
+	title = '';
+	textContent: string | null = '';
+	max = 1;
+	value = 0;
+	children: Element[] = [];
+	attributes = new Map<string, string>();
+	classList = { add: (..._values: string[]) => {} };
+	ownerDocument = { createElement: () => new Element() };
+	append(...elements: Element[]): void { this.children.push(...elements); }
+	setAttribute(key: string, value: string): void { this.attributes.set(key, value); }
+	removeAttribute(key: string): void { this.attributes.delete(key); }
+}
+
+describe('index progress', () => {
+	const state: IndexState = { phase: 'off', done: 0, total: 0, bytesDone: 0, bytesTotal: 0, message: '', indexedNotes: 0 };
+
+	it('shows live, accessible progress and clears stale error and activity states', () => {
+		const root = new Element();
+		const progress = new IndexProgress(root as unknown as HTMLElement, createTranslator('fr'));
+		const [spinner, text, bar] = root.children as [Element, Element, Element];
+		progress.update({ ...state, phase: 'scanning' });
+		expect(root.hidden).toBe(false);
+		expect(spinner.hidden).toBe(false);
+		expect(bar.hidden).toBe(true);
+		expect(text.textContent).toContain('vérification');
+		progress.update({ ...state, phase: 'indexing', done: 3, total: 10 });
+		expect(bar.hidden).toBe(false);
+		expect([bar.value, bar.max]).toEqual([3, 10]);
+		expect(bar.attributes.get('aria-label')).toContain('3/10');
+		progress.update({ ...state, phase: 'paused', done: 3, total: 10 });
+		expect(spinner.hidden).toBe(true);
+		expect(text.textContent).toContain('pause');
+		progress.update({ ...state, phase: 'error', message: 'disk error' });
+		expect(bar.hidden).toBe(true);
+		expect(text.textContent).toContain('disk error');
+		progress.update({ ...state, phase: 'ready' });
+		expect(root.hidden).toBe(true);
+		expect(text.textContent).toBe('');
+	});
+
+	it('shows download bytes when known and an indeterminate indicator otherwise', () => {
+		const root = new Element();
+		const progress = new IndexProgress(root as unknown as HTMLElement, createTranslator('en'));
+		const [, text, bar] = root.children as [Element, Element, Element];
+		progress.update({ ...state, phase: 'downloading', bytesDone: 5, bytesTotal: 10 });
+		expect([bar.value, bar.max]).toEqual([5, 10]);
+		expect(text.textContent).toContain('50 %');
+		progress.update({ ...state, phase: 'downloading', bytesDone: 5 });
+		expect(bar.hidden).toBe(true);
+		expect(text.textContent).toContain('downloading the model');
+	});
+});

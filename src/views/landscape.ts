@@ -6,6 +6,7 @@
 import { ItemView, Platform, TFile, setIcon, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
 import { MapView, colourOf, type AnalysisResult, type Period } from '@semanticatlas/core';
 import type SemanticAtlasPlugin from '../main';
+import { IndexProgress } from './index-progress';
 import { installGraphKeyboard } from './graph-keyboard';
 import type { MessageKey } from '../i18n';
 import { qualityReport } from '../analysis/quality';
@@ -81,6 +82,8 @@ export class LandscapeView extends ItemView {
 		contentEl.empty();
 		contentEl.addClass('semantic-atlas-landscape');
 		this.toolbar = contentEl.createDiv({ cls: 'semantic-atlas-toolbar' });
+		const progress = new IndexProgress(contentEl.createDiv(), this.plugin.t);
+		progress.update(this.plugin.index.getState());
 		this.tabBar = contentEl.createDiv({ cls: 'semantic-atlas-tabs', attr: { role: 'tablist', 'aria-label': this.plugin.t('landscape.tabs') } });
 		this.message = contentEl.createEl('p', { cls: 'semantic-atlas-message', attr: { 'aria-live': 'polite' } });
 		this.body = contentEl.createDiv({ cls: 'semantic-atlas-landscape-body', attr: { role: 'tabpanel' } });
@@ -88,6 +91,7 @@ export class LandscapeView extends ItemView {
 		this.quality = contentEl.createEl('details', { cls: 'semantic-atlas-quality' });
 		this.register(this.plugin.analysis.onChange(() => this.render(false)));
 		this.register(this.plugin.index.onChange((s) => {
+			progress.update(s);
 			if (s.phase !== 'indexing' && s.phase !== 'downloading') this.renderMessage();
 		}));
 		this.registerEvent(this.app.workspace.on('css-change', () => this.map?.refreshTheme()));

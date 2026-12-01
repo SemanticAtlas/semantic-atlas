@@ -20,6 +20,8 @@ import { localSemanticIds } from './explorer/local';
 import { SUBMAP_MAX } from './explorer/submap';
 import { EditorSuggestions } from './views/editor-suggestions';
 import { BASES_VIEW_TYPE, SemanticBasesView } from './views/bases';
+import { IndexProgress } from './views/index-progress';
+import { performanceDefaults } from './settings/performance';
 
 export default class SemanticAtlasPlugin extends Plugin {
 	override settings: SemanticAtlasSettings = { ...DEFAULT_SETTINGS };
@@ -30,7 +32,7 @@ export default class SemanticAtlasPlugin extends Plugin {
 	private atlasPromise: Promise<Atlas> | null = null;
 	index!: IndexingService;
 	analysis!: AnalysisService;
-	private statusBar: HTMLElement | null = null;
+	private statusProgress: IndexProgress | null = null;
 	private changeTimers = new Map<string, number>();
 	private readonly ribbon = new Map<RibbonAction, HTMLElement>();
 	private readonly explorerOrigins = new Map<string, WorkspaceLeaf>();
@@ -214,8 +216,9 @@ export default class SemanticAtlasPlugin extends Plugin {
 		this.addCommand({ id: 'clear-all-data', name: this.t('commands.clearData'), callback: () => this.confirmClearData() });
 
 		if (!Platform.isMobile) {
-			this.statusBar = this.addStatusBarItem();
-			this.statusBar.addClass('semantic-atlas-status');
+			const statusBar = this.addStatusBarItem();
+			statusBar.addClass('semantic-atlas-status');
+			this.statusProgress = new IndexProgress(statusBar, this.t);
 		}
 		this.register(
 			this.index.onChange((s) => {
@@ -276,24 +279,12 @@ export default class SemanticAtlasPlugin extends Plugin {
 	}
 
 	private showStatus(s: IndexState): void {
-		const el = this.statusBar;
-		if (!el) return;
-		const t = this.t;
-		const text =
-			s.phase === 'indexing'
-				? t('index.statusIndexing', { done: s.done, total: s.total })
-				: s.phase === 'downloading'
-					? t('index.statusDownloading', { percent: s.bytesTotal ? Math.floor((100 * s.bytesDone) / s.bytesTotal) : 0 })
-					: s.phase === 'loading'
-						? t('index.statusLoading')
-						: s.phase === 'paused'
-							? t('index.statusPaused', { done: s.done, total: s.total })
-							: s.phase === 'error'
-								? t('index.statusError')
-								: '';
-		el.setText(text);
-		el.toggle(text !== '');
-		if (s.phase === 'error') el.setAttribute('aria-label', s.message);
+		this.statusProgress?.update(s);
+		const busy = ['loading', 'scanning', 'downloading', 'indexing'].includes(s.phase);
+		for (const [action, element] of this.ribbon) {
+			element.classList.toggle('semantic-atlas-ribbon-busy', busy);
+			element.setAttribute('aria-label', this.t(`settings.ribbon.${action}`) + (busy ? ` — ${this.t('index.busy')}` : ''));
+		}
 	}
 
 	/** Turns the index on, asking before the model is downloaded. */
@@ -543,7 +534,10 @@ export default class SemanticAtlasPlugin extends Plugin {
 	/** Called by Obsidian when data.json changed on disk, for example after a sync. */
 	override async onExternalSettingsChange(): Promise<void> {
 		const previousCentring = this.settings.index.centring;
+		const device = { mobile: Platform.isMobile, cores: navigator.hardwareConcurrency, sharedMemory: typeof SharedArrayBuffer !== 'undefined' };
+		const previousThreads = performanceDefaults(this.settings.index.performance, this.settings.index.threads, device).threads;
 		await this.loadSettings();
+		if (previousThreads !== performanceDefaults(this.settings.index.performance, this.settings.index.threads, device).threads) this.index.restartForPerformance();
 		if (previousCentring !== this.settings.index.centring) {
 			this.analysis.reset();
 			this.index.centringChanged();

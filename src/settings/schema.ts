@@ -9,8 +9,9 @@
 import { DEFAULT_MODEL, MODELS } from '@semanticatlas/core';
 import { readRelatedPreferences, type RelatedPreference } from '../indexing/related-preferences';
 import { DEFAULT_GRAPH_KEYS, readGraphKeys, type GraphKeys } from '../views/graph-keyboard';
+import { readPerformancePreset, type PerformancePreset } from './performance';
 
-export const SETTINGS_VERSION = 9;
+export const SETTINGS_VERSION = 10;
 
 export const RIBBON_ACTIONS = ['menu', 'explorer', 'localExplorer', 'graph', 'localGraph', 'landscape', 'search', 'related'] as const;
 export type RibbonAction = (typeof RIBBON_ACTIONS)[number];
@@ -44,6 +45,8 @@ export interface IndexSettings {
 	dateProperty: string;
 	/** Embedding threads on computers (1 to 16), 0 for automatic (half the cores, at most 4). */
 	threads: number;
+	/** Resource preset; custom keeps the manual thread count. */
+	performance: PerformancePreset;
 	/** Embedding model (see the core's MODELS); a desktop-only model falls back to the default on phones. */
 	model: string;
 	/** Write a snapshot of the index into the vault, for phones and tablets (off by default). */
@@ -131,6 +134,7 @@ export const DEFAULT_INDEX_SETTINGS: Readonly<IndexSettings> = Object.freeze({
 	includeCode: false,
 	dateProperty: '',
 	threads: 0,
+	performance: 'auto',
 	model: DEFAULT_MODEL,
 	share: false,
 	shareFolder: 'Semantic Atlas',
@@ -194,6 +198,11 @@ const MIGRATIONS: ReadonlyArray<(raw: Raw) => Raw> = [
 	(raw) => ({ ...raw, version: 8 }),
 	// 8 -> 9: keep the existing centring unless the user opts out.
 	(raw) => ({ ...raw, version: 9 }),
+	// 9 -> 10: retain an explicit thread count instead of replacing it with a preset.
+	(raw) => {
+		const index = isRecord(raw.index) ? raw.index : {};
+		return { ...raw, version: 10, index: { ...index, performance: index.performance ?? (typeof index.threads === 'number' && index.threads > 0 ? 'custom' : 'auto') } };
+	},
 ];
 
 const bool = (v: unknown, d: boolean): boolean => (typeof v === 'boolean' ? v : d);
@@ -219,6 +228,7 @@ const normalizeIndex = (raw: unknown): IndexSettings => {
 		includeCode: bool(r.includeCode, d.includeCode),
 		dateProperty: str(r.dateProperty, d.dateProperty),
 		threads: num(r.threads, d.threads, 0, 16),
+		performance: readPerformancePreset(r.performance),
 		model: typeof r.model === 'string' && r.model in MODELS ? r.model : d.model,
 		share: bool(r.share, d.share),
 		shareFolder: str(r.shareFolder, d.shareFolder).replace(/^\/+|\/+$/g, '') || d.shareFolder,

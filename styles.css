@@ -221,6 +221,62 @@
 	width: 100%;
 }
 
+.semantic-atlas-index-progress {
+	display: flex;
+	align-items: center;
+	gap: var(--size-2-2);
+	font-size: var(--font-ui-small);
+}
+
+.semantic-atlas-index-progress[hidden],
+.semantic-atlas-index-progress [hidden] {
+	display: none;
+}
+
+.semantic-atlas-index-progress progress {
+	width: 5rem;
+	max-width: 25%;
+}
+
+.semantic-atlas-index-spinner {
+	width: 0.9em;
+	height: 0.9em;
+	flex: 0 0 auto;
+	border: 2px solid var(--text-muted);
+	border-top-color: transparent;
+	border-radius: 50%;
+	animation: semantic-atlas-spin 0.9s linear infinite;
+}
+
+@keyframes semantic-atlas-spin {
+	to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.semantic-atlas-index-spinner { animation: none; }
+}
+
+.semantic-atlas-ribbon-busy {
+	position: relative;
+}
+
+.semantic-atlas-ribbon-busy::after {
+	content: "";
+	position: absolute;
+	right: 2px;
+	bottom: 2px;
+	width: 7px;
+	height: 7px;
+	border: 2px solid var(--interactive-accent);
+	border-top-color: transparent;
+	border-radius: 50%;
+	animation: semantic-atlas-spin 0.9s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.semantic-atlas-ribbon-busy::after { animation: none; }
+}
+
 .semantic-atlas-related {
 	display: flex;
 	flex-direction: column;

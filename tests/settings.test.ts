@@ -3,6 +3,13 @@ import fc from 'fast-check';
 import { DEFAULT_SETTINGS, SETTINGS_VERSION, migrateSettings } from '../src/settings/schema';
 
 describe('migrateSettings', () => {
+	it('retains explicit thread choices when introducing performance presets', () => {
+		const { performance: _performance, ...index } = DEFAULT_SETTINGS.index;
+		expect(migrateSettings({ ...DEFAULT_SETTINGS, version: 9, index: { ...index, threads: 6 } }).settings.index)
+			.toMatchObject({ threads: 6, performance: 'custom' });
+		expect(migrateSettings({ ...DEFAULT_SETTINGS, version: 9, index }).settings.index.performance).toBe('auto');
+		expect(migrateSettings({ ...DEFAULT_SETTINGS, index: { ...index, performance: 'economy' } }).settings.index.performance).toBe('economy');
+	});
 	it('preserves the existing French/English centring by default and accepts its opt-out', () => {
 		const { centring: _centring, ...olderIndex } = DEFAULT_SETTINGS.index;
 		const migrated = migrateSettings({ ...DEFAULT_SETTINGS, version: 8, index: olderIndex });

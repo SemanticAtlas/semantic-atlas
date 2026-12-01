@@ -30,6 +30,8 @@ import type SemanticAtlasPlugin from '../main';
 import { installGraphKeyboard } from './graph-keyboard';
 import { zoomExplorer } from './explorer-navigation';
 import { SpaceNavigation, readSpaceWidget, type SpaceWidget } from './space-navigation';
+import { IndexProgress } from './index-progress';
+import { performanceDefaults } from '../settings/performance';
 import { DEFAULT_SPACE_DISPLAY, readSpaceDisplay, type SpaceDisplay } from './space-display';
 import type { MessageKey } from '../i18n';
 import { collectRelations } from '../adapter/collect';
@@ -134,7 +136,7 @@ const DEFAULT_STATE: ExplorerState = { mode: '2d', layout: 'tsne', colourBy: 'cl
 const COLOUR_BY: readonly ColourBy[] = [...CATEGORY_BY, ...NUMBER_BY];
 
 export class ExplorerLeafView extends ItemView {
-	private state: ExplorerState = { ...DEFAULT_STATE, edges: [...DEFAULT_STATE.edges], spaceEnvironment: { ...DEFAULT_STATE.spaceEnvironment }, spaceDisplay: { ...DEFAULT_STATE.spaceDisplay } };
+	private state: ExplorerState = { ...DEFAULT_STATE, edges: [...DEFAULT_STATE.edges], physics: { ...DEFAULT_STATE.physics }, spaceEnvironment: { ...DEFAULT_STATE.spaceEnvironment }, spaceDisplay: { ...DEFAULT_STATE.spaceDisplay } };
 	private explorer: ExplorerView | null = null;
 	private toolbar: HTMLElement | null = null;
 	private message: HTMLElement | null = null;
@@ -182,6 +184,9 @@ export class ExplorerLeafView extends ItemView {
 		private readonly plugin: SemanticAtlasPlugin,
 	) {
 		super(leaf);
+		this.state.spaceDisplay.shadows = performanceDefaults(plugin.settings.index.performance, plugin.settings.index.threads, {
+			mobile: Platform.isMobile, cores: navigator.hardwareConcurrency, sharedMemory: typeof SharedArrayBuffer !== 'undefined',
+		}).shadows;
 	}
 
 	getViewType(): string {
@@ -272,6 +277,9 @@ export class ExplorerLeafView extends ItemView {
 		contentEl.empty();
 		contentEl.addClass('semantic-atlas-explorer');
 		this.toolbar = contentEl.createDiv({ cls: 'semantic-atlas-toolbar' });
+		const progress = new IndexProgress(contentEl.createDiv(), this.plugin.t);
+		progress.update(this.plugin.index.getState());
+		this.register(this.plugin.index.onChange((state) => progress.update(state)));
 		this.message = contentEl.createEl('p', { cls: 'semantic-atlas-message', attr: { 'aria-live': 'polite' } });
 		this.quality = contentEl.createEl('p', { cls: 'semantic-atlas-message semantic-atlas-map-quality' });
 		this.crumbs = contentEl.createEl('nav', { cls: 'semantic-atlas-crumbs', attr: { 'aria-label': this.plugin.t('explorer.submap.crumbs') } });

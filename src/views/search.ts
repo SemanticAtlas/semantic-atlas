@@ -5,6 +5,7 @@ import { SearchSelection } from './search-selection';
 import { passageResultKey } from '../indexing/passage-results';
 import type { NoteHit } from '../indexing/service';
 import { HydeModal } from './hyde-modal';
+import { IndexProgress } from './index-progress';
 
 export const VIEW_TYPE_SEARCH = 'semantic-atlas-search';
 const MAX_HISTORY = 30;
@@ -132,9 +133,12 @@ export class SemanticSearchView extends ItemView {
 				this.scheduleSearch(0);
 			}).open();
 		});
+		const progress = new IndexProgress(this.contentEl.createDiv(), this.plugin.t);
+		progress.update(this.plugin.index.getState());
 		this.body = this.contentEl.createDiv({ cls: 'semantic-atlas-search-results', attr: { 'aria-live': 'polite' } });
 		let lastPhase = this.plugin.index.getState().phase;
 		this.register(this.plugin.index.onChange((state) => {
+			progress.update(state);
 			if (state.phase !== lastPhase && this.state.query) this.scheduleSearch();
 			lastPhase = state.phase;
 		}));

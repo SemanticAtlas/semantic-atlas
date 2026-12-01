@@ -1,9 +1,12 @@
 import { App, Notice, Platform, PluginSettingTab, SecretComponent, Setting } from 'obsidian';
 import { DEFAULT_MODEL, MODELS, type ModelSpec } from '@semanticatlas/core';
 import { threadsFor } from '../indexing/threads';
+import { PERFORMANCE_PRESETS, performanceDefaults } from './performance';
 import { GRAPH_KEY_OPTIONS, type GraphKeys } from '../views/graph-keyboard';
 import type SemanticAtlasPlugin from '../main';
 import { RIBBON_ACTIONS, type AnalysisSettings, type Axis, type DateSource, type IndexSettings, type LlmProvider, type LlmSettings } from './schema';
+import type { IndexState } from '../indexing/service';
+import { IndexProgress } from '../views/index-progress';
 
 const lines = (text: string): string[] =>
 	text
@@ -12,6 +15,7 @@ const lines = (text: string): string[] =>
 		.filter(Boolean);
 
 export class SemanticAtlasSettingTab extends PluginSettingTab {
+	private unsubscribeIndex: (() => void) | null = null;
 	constructor(
 		app: App,
 		private readonly plugin: SemanticAtlasPlugin,
@@ -20,6 +24,8 @@ export class SemanticAtlasSettingTab extends PluginSettingTab {
 	}
 
 	override display(): void {
+		this.unsubscribeIndex?.();
+		this.unsubscribeIndex = null;
 		const { containerEl } = this;
 		const t = this.plugin.t;
 		containerEl.empty();
@@ -58,6 +64,12 @@ export class SemanticAtlasSettingTab extends PluginSettingTab {
 		this.displayGraphKeys(containerEl);
 		this.displayAnalysis(containerEl);
 		this.displayLlm(containerEl);
+	}
+
+	override hide(): void {
+		this.unsubscribeIndex?.();
+		this.unsubscribeIndex = null;
+		super.hide();
 	}
 
 	private displayRibbon(el: HTMLElement): void {
@@ -262,18 +274,36 @@ export class SemanticAtlasSettingTab extends PluginSettingTab {
 		};
 		new Setting(el).setName(t('settings.indexHeading')).setHeading();
 
-		const s = plugin.index.getState();
-		const stateText =
-			s.phase === 'indexing'
-				? t('state.indexing', { done: s.done, total: s.total })
-				: s.phase === 'ready'
-					? t('state.ready', { notes: s.indexedNotes })
-					: s.phase === 'error'
-						? t('state.error', { message: s.message })
-						: s.phase === 'snapshot'
-							? t('state.snapshot', { notes: s.indexedNotes, date: s.message })
+		const stateSetting = new Setting(el).setName(t('settings.state.name'));
+		const progress = new IndexProgress(el.createDiv(), t);
+		const showState = (s: IndexState): void => {
+			const stateText = s.phase === 'indexing' ? t('state.indexing', { done: s.done, total: s.total })
+				: s.phase === 'ready' ? t('state.ready', { notes: s.indexedNotes })
+					: s.phase === 'error' ? t('state.error', { message: s.message })
+						: s.phase === 'snapshot' ? t('state.snapshot', { notes: s.indexedNotes, date: s.message })
 							: t(`state.${s.phase}`);
-		new Setting(el).setName(t('settings.state.name')).setDesc(stateText);
+			stateSetting.setDesc(stateText);
+			progress.update(s);
+		};
+		showState(plugin.index.getState());
+		this.unsubscribeIndex = plugin.index.onChange(showState);
+
+		const device = { mobile: Platform.isMobile, cores: navigator.hardwareConcurrency, sharedMemory: typeof SharedArrayBuffer !== 'undefined' };
+		const current = performanceDefaults(plugin.settings.index.performance, plugin.settings.index.threads, device);
+		new Setting(el)
+			.setName(t('settings.performance.name'))
+			.setDesc(`${t('settings.performance.desc')} ${t('settings.performance.summary', { threads: current.threads, shadows: t(current.shadows ? 'settings.performance.on' : 'settings.performance.off') })}`)
+			.addDropdown((dropdown) => {
+				for (const preset of PERFORMANCE_PRESETS) dropdown.addOption(preset, t(`settings.performance.${preset}`));
+				dropdown.setValue(plugin.settings.index.performance).setDisabled(readOnly).onChange(async (value) => {
+					const preset = PERFORMANCE_PRESETS.find((item) => item === value);
+					if (preset === undefined) return;
+					const previous = performanceDefaults(plugin.settings.index.performance, plugin.settings.index.threads, device);
+					await update({ performance: preset }, false);
+					if (previous.threads !== performanceDefaults(preset, plugin.settings.index.threads, device).threads) plugin.index.restartForPerformance();
+					this.display();
+				});
+			});
 
 		new Setting(el)
 			.setName(t('settings.enabled.name'))
@@ -316,14 +346,15 @@ export class SemanticAtlasSettingTab extends PluginSettingTab {
 				.setDesc(t('settings.threads.desc'))
 				.addDropdown((dropdown) => {
 					dropdown.addOption('0', t('settings.threads.auto', { n: auto }));
-					for (const n of [1, 2, 3, 4, 6, 8]) dropdown.addOption(String(n), String(n));
+					const choices = new Set([1, 2, 3, 4, 6, 8, plugin.settings.index.threads, current.threads]);
+					for (const n of [...choices].filter((value) => value > 0).sort((a, b) => a - b)) dropdown.addOption(String(n), String(n));
 					dropdown
-						.setValue(String(plugin.settings.index.threads))
-						.setDisabled(readOnly)
+						.setValue(String(plugin.settings.index.performance === 'custom' ? plugin.settings.index.threads : current.threads))
+						.setDisabled(readOnly || plugin.settings.index.performance !== 'custom')
 						.onChange(async (value) => {
 							await update({ threads: Number(value) }, false);
-							// The worker starts again with its threads; nothing is indexed again.
-							if (plugin.settings.index.enabled) await plugin.setUpIndex();
+							plugin.index.restartForPerformance();
+							this.display();
 						});
 				});
 		}

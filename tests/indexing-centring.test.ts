@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { App } from 'obsidian';
+import { TFile, type App } from 'obsidian';
+import type { EmbeddedNote, NoteInput, NoteRecord } from '@semanticatlas/core';
 import { DEFAULT_SETTINGS } from '../src/settings/schema';
 import { settingsHash } from '../src/indexing/plan';
 import { encodeSnapshot } from '../src/indexing/snapshot';
@@ -115,6 +116,74 @@ describe('centring with a local model', () => {
 			expect(store.clear).not.toHaveBeenCalled();
 			await index.stop();
 		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+});
+
+describe('indexing progress and performance changes', () => {
+	it('counts distinct queued notes and defers a preset restart until the active batch finishes', async () => {
+		const { MODELS, INDEX_FORMAT_VERSION } = await import('@semanticatlas/core');
+		const settings = { ...DEFAULT_SETTINGS.index, enabled: true, onMobile: true };
+		const spec = MODELS[settings.model as keyof typeof MODELS];
+		const note = (path: string) => Object.assign(new TFile(), {
+			path, basename: path.replace('.md', ''), extension: 'md', parent: null, stat: { ctime: 1, mtime: 1 },
+		});
+		const a = note('a.md'), b = note('b.md');
+		const records = new Map<string, NoteRecord>();
+		const store = {
+			meta: async () => ({ formatVersion: INDEX_FORMAT_VERSION, modelId: spec.id, settingsHash: settingsHash(settings, spec.assets.weights.sha256) }),
+			allNotes: async () => [...records.values()], hashes: async () => new Map([...records].map(([id, r]) => [id, r.hash])),
+			putNotes: async (items: NoteRecord[]) => { for (const item of items) records.set(item.id, item); },
+			deleteNotes: async (ids: string[]) => { for (const id of ids) records.delete(id); },
+			clear: vi.fn(), close: vi.fn(),
+		};
+		mocks.indexStore.mockResolvedValue(store);
+		mocks.modelStore.mockResolvedValue({
+			listFiles: async () => Object.values(spec.assets).map((asset) => ({ sha256: asset.sha256 })),
+			getFile: async () => new Uint8Array([0]), close: vi.fn(),
+		});
+		let release!: () => void;
+		const gate = new Promise<void>((resolve) => { release = resolve; });
+		mocks.embedNotes.mockReset().mockImplementation(async (inputs: NoteInput[], onNote: (note: EmbeddedNote) => void) => {
+			await gate;
+			for (const input of inputs) onNote({ id: input.id, vector: vector(1, 0), chunks: [], truncatedChunks: 0 });
+		});
+		const app = {
+			vault: {
+				configDir: '.obsidian', getMarkdownFiles: () => [a], getFileByPath: (path: string) => path === a.path ? a : path === b.path ? b : null,
+				cachedRead: async () => 'A note about plants.', adapter: { exists: async () => false },
+			},
+			metadataCache: { getFileCache: () => null }, workspace: { getActiveFile: () => null }, loadLocalStorage: () => 'vault',
+		} as unknown as App;
+		vi.stubGlobal('Worker', class {});
+		vi.stubGlobal('window', globalThis);
+		const index = new IndexingService(app, () => settings, logger);
+		try {
+			const phases: string[] = [];
+			index.onChange((state) => phases.push(state.phase));
+			await index.start();
+			await vi.waitFor(() => expect(mocks.embedNotes).toHaveBeenCalledTimes(1));
+			expect(phases).toContain('scanning');
+			expect(index.getState()).toMatchObject({ phase: 'indexing', done: 0, total: 1 });
+			index.enqueue(b.path);
+			index.enqueue(b.path);
+			expect(index.getState().total).toBe(2);
+			await index.remove(b.path);
+			expect(index.getState().total).toBe(1);
+			const restart = vi.spyOn(index, 'start');
+			index.restartForPerformance();
+			await new Promise((resolve) => setTimeout(resolve, 20));
+			expect(restart).not.toHaveBeenCalled();
+			release();
+			await vi.waitFor(() => expect(restart).toHaveBeenCalledTimes(1));
+			await vi.waitFor(() => expect(index.getState().phase).toBe('ready'));
+			expect(mocks.embedNotes).toHaveBeenCalledTimes(1);
+			expect(store.clear).not.toHaveBeenCalled();
+		} finally {
+			release();
+			await index.stop();
+			mocks.embedNotes.mockReset();
 			vi.unstubAllGlobals();
 		}
 	});

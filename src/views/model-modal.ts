@@ -57,7 +57,7 @@ export class ModelModal extends Modal {
 				status.setText(t('model.progress', { done: mb(s.bytesDone), total: mb(s.bytesTotal) }));
 			} else if (s.phase === 'error') {
 				status.setText(t('index.error', { message: s.message }));
-			} else if (s.phase === 'loading' || s.phase === 'indexing' || s.phase === 'ready') {
+			} else if (s.phase === 'loading' || s.phase === 'scanning' || s.phase === 'indexing' || s.phase === 'ready') {
 				this.close();
 			}
 		};

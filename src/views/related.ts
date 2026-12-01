@@ -2,6 +2,7 @@ import { ItemView, Notice, TFile, setIcon, type ViewStateResult, type WorkspaceL
 import type SemanticAtlasPlugin from '../main';
 import type { IndexState, NoteHit } from '../indexing/service';
 import { selectRelatedHits, setRelatedPreference, type RelatedPreferenceKind } from '../indexing/related-preferences';
+import { IndexProgress } from './index-progress';
 
 export const VIEW_TYPE_RELATED = 'semantic-atlas-related';
 
@@ -63,6 +64,8 @@ export class RelatedNotesView extends ItemView {
 		contentEl.empty();
 		contentEl.addClass('semantic-atlas-related');
 		this.header = contentEl.createDiv({ cls: 'semantic-atlas-toolbar' });
+		const progress = new IndexProgress(contentEl.createDiv(), this.plugin.t);
+		progress.update(this.plugin.index.getState());
 		this.body = contentEl.createDiv({ cls: 'semantic-atlas-related-list' });
 		this.current = this.app.workspace.getActiveFile()?.path ?? null;
 		this.renderHeader();
@@ -81,6 +84,7 @@ export class RelatedNotesView extends ItemView {
 		let lastIndexed = this.current ? this.plugin.index.hasNote(this.current) : false;
 		this.register(
 			this.plugin.index.onChange((s: IndexState) => {
+				progress.update(s);
 				if (this.textSource && this.textSource.model !== this.plugin.index.model.id) {
 					this.textSource = null;
 					this.paused = false;
@@ -262,9 +266,6 @@ export class RelatedNotesView extends ItemView {
 			const button = body.createEl('button', { text: t('related.setUpButton'), cls: 'mod-cta' });
 			button.addEventListener('click', () => void this.plugin.setUpIndex());
 			return;
-		}
-		if (state.phase === 'indexing' || state.phase === 'downloading' || state.phase === 'loading') {
-			body.createEl('p', { cls: 'semantic-atlas-message', text: t('related.indexing', { done: state.done, total: state.total }) });
 		}
 		if (!this.current) {
 			body.createEl('p', { cls: 'semantic-atlas-message', text: t('related.noActive') });

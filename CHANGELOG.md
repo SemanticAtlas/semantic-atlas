@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Live indexing activity and progress in the status bar, ribbon, settings and semantic views, including on mobile.
+- Automatic, Economy, Balanced, Performance and Custom resource presets for indexing threads and shadows in new 3D views; existing manual threads and saved views are preserved.
 - 3D notes cast shadows on the ground and other notes, with an option to disable shadows in the display controls.
 - Choose the cube, axes or sphere navigation widget directly in each 3D explorer; the choice is saved with the view.
 - An option to disable French/English vector centring for other languages without re-embedding notes; shared snapshots use the same setting.

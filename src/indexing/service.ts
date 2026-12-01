@@ -34,7 +34,8 @@ import {
 import embedWasm from '@semanticatlas/engine/embed.wasm';
 import embedWorkerCode from 'virtual:embed-worker';
 import embedMtWasm from 'virtual:embed-mt-wasm';
-import { gunzipBase64, threadsFor } from './threads';
+import { gunzipBase64 } from './threads';
+import { performanceDefaults } from '../settings/performance';
 import { toNoteInput } from '../adapter/note-input';
 import type { Logger } from '../log';
 import { MANIFEST, decodeSnapshot, encodeSnapshot, type SnapshotMeta } from './snapshot';
@@ -43,7 +44,7 @@ import type { IndexSettings } from '../settings/schema';
 import { isExcluded, planWork, settingsHash } from './plan';
 import { passageResults } from './passage-results';
 
-export type IndexPhase = 'off' | 'no-model' | 'downloading' | 'loading' | 'indexing' | 'ready' | 'paused' | 'error' | 'snapshot';
+export type IndexPhase = 'off' | 'no-model' | 'downloading' | 'loading' | 'scanning' | 'indexing' | 'ready' | 'paused' | 'error' | 'snapshot';
 
 export interface IndexState {
 	phase: IndexPhase;
@@ -115,6 +116,8 @@ export class IndexingService {
 	private download: AbortController | null = null;
 	private readOnly = false;
 	private shareTimer: number | null = null;
+	private performanceRestartPending = false;
+	private performanceRestartTimer: number | null = null;
 
 	constructor(
 		private readonly app: App,
@@ -138,6 +141,24 @@ export class IndexingService {
 	private set(patch: Partial<IndexState>): void {
 		this.state = { ...this.state, ...patch, indexedNotes: this.raw.size };
 		for (const l of this.listeners) l(this.getState());
+		if (this.state.phase === 'ready') this.schedulePerformanceRestart();
+	}
+
+	/** Apply a changed thread preset after the current pass, without interrupting an active batch. */
+	restartForPerformance(): void {
+		if (!this.allowedHere() || !['loading', 'scanning', 'indexing', 'paused', 'ready'].includes(this.state.phase)) return;
+		this.performanceRestartPending = true;
+		if (this.state.phase === 'ready') this.schedulePerformanceRestart();
+	}
+
+	private schedulePerformanceRestart(): void {
+		if (!this.performanceRestartPending || this.performanceRestartTimer !== null) return;
+		this.performanceRestartTimer = window.setTimeout(() => {
+			this.performanceRestartTimer = null;
+			if (!this.performanceRestartPending || !this.allowedHere() || this.state.phase !== 'ready') return;
+			this.performanceRestartPending = false;
+			void this.start();
+		}, 0);
 	}
 
 	/** True when this device should index (desktop, or mobile when allowed). */
@@ -212,6 +233,9 @@ export class IndexingService {
 
 	async stop(): Promise<void> {
 		this.stopped = true;
+		this.performanceRestartPending = false;
+		if (this.performanceRestartTimer !== null) window.clearTimeout(this.performanceRestartTimer);
+		this.performanceRestartTimer = null;
 		this.readOnly = false;
 		if (this.shareTimer !== null) window.clearTimeout(this.shareTimer);
 		this.shareTimer = null;
@@ -338,7 +362,7 @@ export class IndexingService {
 		};
 		// Kernel threads on computers (embed-mt.wasm, same vectors); one thread otherwise, or if
 		// they cannot start here.
-		const threads = Platform.isMobile || typeof SharedArrayBuffer === 'undefined' ? 1 : threadsFor(s.threads, navigator.hardwareConcurrency);
+		const threads = performanceDefaults(s.performance, s.threads, { mobile: Platform.isMobile, cores: navigator.hardwareConcurrency, sharedMemory: typeof SharedArrayBuffer !== 'undefined' }).threads;
 		if (threads > 1) {
 			try {
 				await this.startWorker({ ...config, embedWasm: await gunzipBase64(embedMtWasm), threads: { helpers: threads - 1, workerType: 'classic' } });
@@ -482,6 +506,7 @@ export class IndexingService {
 	async reindexAll(): Promise<void> {
 		if (!this.store || !this.client) return;
 		try {
+			this.set({ phase: 'scanning', done: 0, total: 0 });
 			const files = this.app.vault.getMarkdownFiles().filter((f) => this.eligible(f));
 			const facts: { id: string; hash: string; mtime: number }[] = [];
 			for (const file of files) {
@@ -509,14 +534,16 @@ export class IndexingService {
 	/** Queues a note (created or modified). */
 	enqueue(path: string): void {
 		if (!this.isReady()) return;
+		if (this.pending.has(path)) return;
+		const newPass = !this.running && this.pending.size === 0 && this.state.phase !== 'paused';
 		this.pending.add(path);
-		this.set({ total: this.state.total + 1 });
+		this.set(newPass ? { done: 0, total: 1 } : { total: this.state.total + 1 });
 		void this.drain();
 	}
 
 	/** Removes a note (deleted, renamed or now excluded). */
 	async remove(path: string): Promise<void> {
-		this.pending.delete(path);
+		if (this.pending.delete(path)) this.set({ total: Math.max(this.state.done, this.state.total - 1) });
 		this.removeFromMemory(path);
 		await this.store?.deleteNotes([path]);
 		this.set({});

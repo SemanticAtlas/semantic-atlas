@@ -29,9 +29,22 @@ The plugin does not yet accept arbitrary Hugging Face models. The shared core su
 
 On a phone or tablet, Qwen3 is not offered and granite is used. A snapshot of the index shared by a computer keeps the model it was made with: the phone reads it whatever its own setting.
 
-## Threads
+## Progress and performance
 
-On computers, the notes are embedded on several processor cores (setting **Indexing threads**; automatic by default: half the cores, at most 4). The vectors are exactly the same as with one thread, so changing the setting indexes nothing again. In the test above, Qwen3 indexed 3 times faster with 3 threads than with one; granite gained less (4 to 3 minutes), as more of its work stays on one thread. Phones and tablets use one thread. If threads cannot start, one thread is used.
+The desktop status bar and the Semantic Atlas ribbon icon show activity while loading the model, checking notes or indexing. The plugin settings, related notes, semantic search, landscape and explorer also show progress, including on mobile: the bar counts notes processed in the current indexing pass. Download progress uses bytes; checking notes has an indeterminate indicator. The animation respects reduced-motion preferences.
+
+**Performance preset** in the plugin settings chooses resource defaults for this device. Automatic estimates from the number of logical CPU cores (not a speed, GPU or memory benchmark): mobile and computers with at most two logical cores use Economy; other computers use Balanced. Unknown CPU counts use a conservative four-core assumption. You can choose a different preset:
+
+| Preset | Indexing threads on computers | Shadows in new 3D views |
+|---|---|---|
+| Economy | 1 | Off |
+| Balanced | Half the logical cores, at most 4 | On |
+| Performance | Three quarters of the logical cores, at most 8 | On |
+| Custom | **Indexing threads**, including its automatic option | On |
+
+Phones and tablets and devices without shared memory use one thread regardless of the preset; a worker that cannot start also falls back to one. The choice does not change the embedding model, mobile indexing permission, passage settings or existing view settings. Shadows can still be changed individually in each 3D view. Changing threads takes effect after the current indexing pass, without interrupting its current batch or re-embedding notes; previously chosen manual thread counts remain in the Custom preset. The setting is saved with the plugin settings, but Automatic is evaluated separately on each device.
+
+The vectors are exactly the same with any thread count. In the test above, Qwen3 indexed 3 times faster with 3 threads than with one; granite gained less (4 to 3 minutes), as more of its work stays on one thread.
 
 ## Use it
 
