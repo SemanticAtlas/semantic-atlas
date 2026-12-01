@@ -25,9 +25,13 @@ Changing the layout moves the notes smoothly (instantly with reduced motion). Un
 
 3D is a way to explore: depth hides notes behind others and distances are seen in perspective. The measured quality of the map is shown as in 2D.
 
+![3D semantic map with cluster colours](screenshots/desktop/space-3d.png)
+
 ## Free physics
 
 The notes move, repel each other and settle, as in a usual graph view, with the colours, names and halos of the clusters. The simulation runs in a background worker and **stops when it is stable** or when the view is hidden: nothing runs at rest. With reduced motion, only the stable state is shown.
+
+![Semantic map and configurable forces](screenshots/desktop/physics.png)
 
 - **Forces** (panel **Forces**, changes apply at once): centre, repulsion, link springs and meaning springs (each note to its closest notes above a centile of similarity, stiffer for closer notes; 0 turns a kind of spring off, whatever links are shown), link length, **cluster cohesion** (0 to 1: pull towards the cluster's centre), **anchoring to the map** (0 to 1: spring towards the note's place on the chosen projection; at 1 the notes stay on the map of meaning, at 0 only the physics acts), damping, note spacing, halos. **Reheat**, **Freeze** and **Reset**.
 - The notes start from the chosen projection (t-SNE by default) and stay anchored to it.

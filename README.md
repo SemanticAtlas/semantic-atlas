@@ -2,24 +2,33 @@
 
 Map your Obsidian vault by meaning, not only by links:
 
-- find the notes close to the one you are writing, and link them;
-- search the whole vault by meaning;
-- see the overall structure: themes, groups, bridges between themes, change over time;
-- compare the content with interest axes you declare yourself;
-- discover the missing links between notes that are close but never linked;
-- compare the structure you built (links, folders, tags) with the one meaning reveals.
+- explore global and local link graphs, with notes coloured by semantic cluster;
+- discover clusters, their central notes and bridges, compare them with folders and tags, and follow themes over time;
+- navigate 2D and 3D semantic maps, with configurable projections, colours, sizes, links and force simulation;
+- find related notes, search by meaning, review suggested links and explore sub-maps or a path through nearby notes;
+- compare notes and clusters with interest axes you define, and inspect the quality of the analysis.
 
 Everything is computed on your device. By default, no data leaves it.
 
 > **Status: early development.** Available today:
-> - the [link graph](docs/LINK-GRAPH.md), global or local, with notes not created yet as an option;
+> - the [link graph](docs/LINK-GRAPH.md), global or local, with optional semantic cluster colours and notes not created yet;
 > - the [semantic index](docs/SEMANTIC-INDEX.md): related notes, search by meaning, random close note;
 > - the [landscape](docs/LANDSCAPE.md): map of the themes, clusters you can rename, themes over time, interest axes, structure and the quality of the analysis;
 > - the [explorer](docs/EXPLORER.md): 2D and 3D projections, free physics, sub-maps, suggested links and drift.
 >
 > See the documentation for limitations, [the specification](docs/SPEC.md) and the [changelog](CHANGELOG.md).
 
-![Landscape view in a demonstration vault](docs/screenshots/desktop/landscape.png)
+## Explore the atlas
+
+The link graph shows explicit links, coloured by semantic cluster when an analysis is available. Choose the visible link layers, add semantic-neighbour and suggested-link overlays, and adjust the layout forces.
+
+![Link graph coloured by semantic cluster in a demonstration vault](docs/screenshots/desktop/link-graph.png)
+
+The explorer maps notes by meaning, with adjustable forces, cluster cohesion and anchoring to a projection.
+
+![Semantic map with cluster colours and force controls](docs/screenshots/desktop/physics.png)
+
+Explore [2D projections](docs/screenshots/desktop/explorer.png), [3D space](docs/screenshots/desktop/space-3d.png) and [cluster cards](docs/screenshots/desktop/clusters.png). These screenshots use a synthetic demonstration vault.
 
 ## Installation
 

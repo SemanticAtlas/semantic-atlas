@@ -41,6 +41,17 @@
 	min-height: 32px;
 }
 
+.semantic-atlas-relations-forces[open] {
+	flex-basis: 100%;
+}
+
+.semantic-atlas-relations-force-controls {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--size-4-3);
+	align-items: center;
+}
+
 .semantic-atlas-message:empty {
 	display: none;
 }

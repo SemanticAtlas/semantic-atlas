@@ -215,6 +215,14 @@ export class ExplorerLeafView extends ItemView {
 		this.applyFocus();
 	}
 
+	/** Opens the shared suggestions panel, including its link decisions. */
+	showSuggestions(): void {
+		this.state.panel = 'suggestions';
+		this.state.aroundSelection = false;
+		this.save();
+		this.render(false);
+	}
+
 	override async onOpen(): Promise<void> {
 		const { contentEl } = this;
 		contentEl.empty();

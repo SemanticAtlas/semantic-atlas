@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { collectRelations, type SourceNote } from '../src/adapter/collect';
+import { collectRelations, relationOverlays, withSemanticGroups, type SourceNote } from '../src/adapter/collect';
+import { readRelationsForces } from '../src/views/relations-settings';
 
 // A resolver like metadataCache.getFirstLinkpathDest: link path + source path -> target path.
 const files = new Set(['Alpha.md', 'notes/Beta.md', 'Gamma.md', 'img/photo.png']);
@@ -35,6 +36,53 @@ describe('collectRelations', () => {
 			{ id: 'notes/Beta.md', label: 'Beta' },
 			{ id: 'Gamma.md', label: 'Gamma' },
 		]);
+	});
+
+	describe('semantic groups on the link graph', () => {
+		it('colours analysed notes and exposes cluster names without altering links or unanalysed notes', () => {
+			const data = collectRelations(notes, resolve);
+			const grouped = withSemanticGroups(data, [
+				{ id: 0, name: 'First theme', members: ['Alpha.md', 'notes/Beta.md'] },
+				{ id: 7, name: 'Other theme', members: ['Missing.md'] },
+			]);
+			expect(grouped.nodes).toEqual([
+				{ id: 'Alpha.md', label: 'Alpha', group: 0 },
+				{ id: 'notes/Beta.md', label: 'Beta', group: 0 },
+				{ id: 'Gamma.md', label: 'Gamma' },
+			]);
+			expect(grouped.groups).toEqual([{ id: 0, name: 'First theme' }, { id: 7, name: 'Other theme' }]);
+			expect(grouped.edges).toEqual(data.edges);
+			expect(data.nodes[0]).not.toHaveProperty('group');
+		});
+
+		it('builds deduplicated overlays, limits neighbours and excludes already linked or missing suggestions', () => {
+			const result = {
+				notes: new Map([['Alpha.md', null], ['notes/Beta.md', null], ['Gamma.md', null], ['Missing.md', null]]),
+				knn: { k: 2, neighbours: Uint32Array.of(1, 2, 0, 3, 0, 1, 0, 1) },
+				suggestions: { items: [
+					{ a: 'Alpha.md', b: 'notes/Beta.md' },
+					{ a: 'notes/Beta.md', b: 'Gamma.md' },
+					{ a: 'Gamma.md', b: 'notes/Beta.md' },
+					{ a: 'Gamma.md', b: 'Missing.md' },
+				] },
+			};
+			expect(relationOverlays(data, result, 1, 1)).toEqual([
+				{ from: 'Alpha.md', to: 'notes/Beta.md', kind: 'semantic' },
+				{ from: 'Gamma.md', to: 'Alpha.md', kind: 'semantic' },
+				{ from: 'notes/Beta.md', to: 'Gamma.md', kind: 'suggested' },
+			]);
+			expect(relationOverlays(data, result, 0, 10)).toEqual([{ from: 'notes/Beta.md', to: 'Gamma.md', kind: 'suggested' }]);
+			expect(relationOverlays(data, null, 3, 50)).toEqual([]);
+		});
+
+		describe('saved link graph forces', () => {
+			it('clamps out-of-range values and uses defaults for invalid or missing values', () => {
+				expect(readRelationsForces({ centre: 8, repulsion: -20, links: Number.NaN, linkDistance: '50' })).toEqual({
+					centre: 0.3, repulsion: 0, links: 1, linkDistance: 30,
+				});
+				expect(readRelationsForces({ repulsion: 75 }).repulsion).toBe(75);
+			});
+		});
 	});
 
 	it('counts occurrences per target, kind and syntax, whatever the heading or alias', () => {

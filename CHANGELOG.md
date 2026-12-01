@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Link graph: optional colours and accessible cluster names from the local semantic analysis, enabled by default; unanalysed notes keep the theme colour. Link, embed and property layers can be shown or hidden independently. Optional semantic-neighbour and suggested-link overlays have configurable limits, accessible table columns and a shortcut to review suggestions in the explorer. Centre, repulsion, link strength and link length can be adjusted or reset to their defaults. Choices are saved with the view. Uses @semanticatlas/core 0.18.0.
 - Weekly Dependabot updates for npm dependencies and GitHub Actions.
 
 - Phase 0 specification (`docs/SPEC.md`): differences with the current Obsidian documentation, library choices, decisions, budgets, evaluation plan and risks.

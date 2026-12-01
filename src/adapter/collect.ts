@@ -3,7 +3,7 @@
  * the Relations view. Pure: the caller provides the references and the link resolver, so this
  * module does not depend on the Obsidian API and is tested on its own.
  */
-import type { EdgeInput, RelationsData } from '@semanticatlas/core';
+import type { ClusterInfo, EdgeInput, RelationsData } from '@semanticatlas/core';
 
 export type ReferenceKind = 'link' | 'embed' | 'property';
 
@@ -68,4 +68,63 @@ export function collectRelations(notes: readonly SourceNote[], resolve: LinkReso
 		(a, b) => cmp(a.from, b.from) || cmp(a.to, b.to) || cmp(a.kind, b.kind) || cmp(a.syntax ?? '', b.syntax ?? ''),
 	);
 	return { nodes: notes.map((n) => ({ id: n.path, label: n.title })), edges, attachmentLinks };
+}
+
+/** Adds semantic cluster colours without changing the links or unanalysed notes. */
+export function withSemanticGroups(
+	data: CollectedRelations,
+	clusters: readonly Pick<ClusterInfo, 'id' | 'name' | 'members'>[],
+): CollectedRelations {
+	const groupOf = new Map<string, number>();
+	for (const cluster of clusters) for (const id of cluster.members) groupOf.set(id, cluster.id);
+	return {
+		...data,
+		nodes: data.nodes.map((node) => {
+			const group = groupOf.get(node.id);
+			return group === undefined ? node : { ...node, group };
+		}),
+		groups: clusters.map(({ id, name }) => ({ id, name })),
+	};
+}
+
+/** Builds undirected overlays without treating them as links or suggesting existing links. */
+export function relationOverlays(
+	data: CollectedRelations,
+	result: { notes: ReadonlyMap<string, unknown>; knn: { k: number; neighbours: Uint32Array }; suggestions: { items: readonly { a: string; b: string }[] } } | null,
+	neighbourCount: number,
+	suggestionCount: number,
+): NonNullable<RelationsData['overlays']> {
+	if (!result) return [];
+	const ids = [...result.notes.keys()];
+	const existing = new Set(data.nodes.map((node) => node.id));
+	const keyOf = (a: string, b: string): string => JSON.stringify(a < b ? [a, b] : [b, a]);
+	const overlays: NonNullable<RelationsData['overlays']> = [];
+	const seen = new Set<string>();
+	const k = result.knn.k;
+	if (Number.isInteger(k) && k > 0) {
+		for (let i = 0; i < ids.length; i++) {
+			const from = ids[i]!;
+			if (!existing.has(from)) continue;
+			for (let j = 0; j < Math.min(k, neighbourCount); j++) {
+				const to = ids[result.knn.neighbours[i * k + j] ?? ids.length];
+				if (to === undefined || from === to || !existing.has(to)) continue;
+				const key = keyOf(from, to);
+				if (seen.has(key)) continue;
+				seen.add(key);
+				overlays.push({ from, to, kind: 'semantic' });
+			}
+		}
+	}
+	const linked = new Set(data.edges.filter((edge) => edge.kind !== 'unresolved').map((edge) => keyOf(edge.from, edge.to)));
+	seen.clear();
+	let suggestions = 0;
+	for (const { a, b } of result.suggestions.items) {
+		if (suggestions >= suggestionCount) break;
+		const key = keyOf(a, b);
+		if (a === b || !existing.has(a) || !existing.has(b) || linked.has(key) || seen.has(key)) continue;
+		seen.add(key);
+		overlays.push({ from: a, to: b, kind: 'suggested' });
+		suggestions++;
+	}
+	return overlays;
 }

@@ -251,11 +251,12 @@ export default class SemanticAtlasPlugin extends Plugin {
 	}
 
 	/** Opens the explorer (or reveals it), centred on `focus` when given. */
-	async openExplorer(focus: string | null): Promise<void> {
+	async openExplorer(focus: string | null, suggestions = false): Promise<void> {
 		const { workspace } = this.app;
 		const leaf = workspace.getLeavesOfType(VIEW_TYPE_EXPLORER)[0] ?? workspace.getLeaf('tab');
 		if (leaf.view.getViewType() !== VIEW_TYPE_EXPLORER) await leaf.setViewState({ type: VIEW_TYPE_EXPLORER, active: true, state: focus ? { focus } : {} });
 		else if (focus && leaf.view instanceof ExplorerLeafView) leaf.view.focusNote(focus);
+		if (suggestions && leaf.view instanceof ExplorerLeafView) leaf.view.showSuggestions();
 		await workspace.revealLeaf(leaf);
 	}
 
