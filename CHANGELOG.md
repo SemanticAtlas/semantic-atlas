@@ -9,11 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Use core 0.20.0 to enable 3D environment and display controls and note hover previews in the explorer.
+- The 3D ground is opaque and extends to the horizon; notes and stars behind it are hidden.
+- Use core 0.20.1 to enable 3D environment and display controls and note hover previews in the explorer.
 - Clarify optional HyDE network disclosure and current multilingual evaluation limits.
 
 ### Added
 
+- Choose the cube, axes or sphere navigation widget directly in each 3D explorer; the choice is saved with the view.
 - An option to disable French/English vector centring for other languages without re-embedding notes; shared snapshots use the same setting.
 - A setting to show or hide the 3D navigation widget; its cube has muted pastel faces.
 - Graph and map keyboard navigation: J selects the previous note and K the next by default; both keys are configurable.

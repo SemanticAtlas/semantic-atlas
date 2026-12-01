@@ -9,6 +9,14 @@ const DISPLAY_LABELS = {
 	auto: 'space.appearance.auto', dark: 'space.appearance.dark', light: 'space.appearance.light',
 } as const;
 
+export const SPACE_WIDGETS = ['cube', 'axes', 'sphere'] as const;
+export type SpaceWidget = (typeof SPACE_WIDGETS)[number];
+const WIDGET_LABELS = { cube: 'space.widget.cube', axes: 'space.widget.axes', sphere: 'space.widget.sphere' } as const;
+
+export function readSpaceWidget(value: unknown): SpaceWidget {
+	return SPACE_WIDGETS.find((widget) => widget === value) ?? 'cube';
+}
+
 export function spaceOrientation(state: ViewState): Orientation {
 	if (state.kind !== 'space' || !('target' in state.camera)) throw new Error('Expected a 3D space view');
 	return { yaw: state.camera.yaw, pitch: state.camera.pitch };
@@ -24,6 +32,9 @@ export class SpaceNavigation {
 	private readonly root: HTMLElement;
 	private gizmo: OrbitGizmo | null = null;
 	private readonly createGizmo: () => OrbitGizmo;
+	private variant: SpaceWidget;
+	private widgetInput: HTMLSelectElement | null = null;
+	private widgetHint: HTMLElement | null = null;
 	private readonly hasControls: boolean;
 	private visible = false;
 	private readonly win: Window;
@@ -42,13 +53,30 @@ export class SpaceNavigation {
 		environment?: { values: { grid: boolean; stars: boolean }; change: (key: 'grid' | 'stars', value: boolean) => void },
 		display?: { values: SpaceDisplay; change: (values: SpaceDisplay) => void },
 		visible = true,
+		widget?: { value: SpaceWidget; change: (value: SpaceWidget) => void },
 	) {
 		this.win = host.ownerDocument.defaultView!;
+		this.variant = widget?.value ?? 'cube';
 		const initial = spaceOrientation(view.getViewState());
 		this.root = host.createDiv({ cls: 'semantic-atlas-space-navigation' });
+		if (widget) {
+			const label = this.root.createEl('label', { cls: 'semantic-atlas-space-widget', text: t('space.widget') });
+			const input = label.createEl('select');
+			this.widgetInput = input;
+			for (const option of SPACE_WIDGETS) input.createEl('option', { value: option, text: t(WIDGET_LABELS[option]) });
+			input.value = this.variant;
+			this.widgetHint = label.createEl('small', { text: t('space.widgetHidden') });
+			input.addEventListener('change', () => {
+				const value = SPACE_WIDGETS.find((option) => option === input.value);
+				if (value === undefined) return;
+				this.setWidgetVariant(value);
+				widget.change(value);
+			});
+		}
 		const widgetHost = this.root.createDiv();
-		this.hasControls = Boolean(environment || display);
+		this.hasControls = Boolean(environment || display || widget);
 		this.createGizmo = () => new OrbitGizmo(widgetHost, {
+			variant: this.variant,
 			getOrientation: () => spaceOrientation(view.getViewState()),
 			setOrientation: (orientation, options) => view.setViewState(setSpaceOrientation(view.getViewState(), orientation), options),
 			home: () => {
@@ -59,7 +87,7 @@ export class SpaceNavigation {
 				view.setViewState(setSpaceOrientation(state, { yaw: current.yaw + delta, pitch: initial.pitch }), { animate: true });
 			},
 			labels: {
-				navigation: t('space.navigation'), help: t('space.cubeHelp'), home: t('space.home'),
+				navigation: t('space.navigation'), help: t(this.variant === 'cube' ? 'space.cubeHelp' : 'space.axesHelp'), home: t('space.home'),
 				rotateLeft: t('space.rotateLeft'), rotateRight: t('space.rotateRight'),
 				front: t('space.direction.front'), back: t('space.direction.back'),
 				left: t('space.direction.left'), right: t('space.direction.right'),
@@ -115,8 +143,20 @@ export class SpaceNavigation {
 		this.setWidgetVisible(visible);
 	}
 
+	setWidgetVariant(variant: SpaceWidget): void {
+		if (this.widgetInput) this.widgetInput.value = variant;
+		if (variant === this.variant) return;
+		this.variant = variant;
+		if (this.visible) {
+			this.gizmo?.dispose();
+			this.gizmo = this.createGizmo();
+			this.updateFor(30);
+		}
+	}
+
 	setWidgetVisible(visible: boolean): void {
 		this.root.hidden = !visible && !this.hasControls;
+		if (this.widgetHint) this.widgetHint.hidden = visible;
 		if (this.visible === visible) return;
 		this.visible = visible;
 		if (visible) {

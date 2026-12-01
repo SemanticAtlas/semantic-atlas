@@ -29,7 +29,7 @@ import physicsWorkerCode from 'virtual:physics-worker';
 import type SemanticAtlasPlugin from '../main';
 import { installGraphKeyboard } from './graph-keyboard';
 import { zoomExplorer } from './explorer-navigation';
-import { SpaceNavigation } from './space-navigation';
+import { SpaceNavigation, readSpaceWidget, type SpaceWidget } from './space-navigation';
 import { DEFAULT_SPACE_DISPLAY, readSpaceDisplay, type SpaceDisplay } from './space-display';
 import type { MessageKey } from '../i18n';
 import { collectRelations } from '../adapter/collect';
@@ -127,9 +127,10 @@ interface ExplorerState extends Record<string, unknown> {
 	physics: PhysicsState;
 	spaceEnvironment: SpaceEnvironment;
 	spaceDisplay: SpaceDisplay;
+	spaceWidget: SpaceWidget;
 }
 
-const DEFAULT_STATE: ExplorerState = { mode: '2d', layout: 'tsne', colourBy: 'cluster', sizeBy: 'pagerank', edges: ['link', 'embed', 'property'], delay: 1.5, panel: 'note', aroundSelection: false, physics: { ...DEFAULT_PHYSICS }, spaceEnvironment: { grid: true, stars: true }, spaceDisplay: { ...DEFAULT_SPACE_DISPLAY } };
+const DEFAULT_STATE: ExplorerState = { mode: '2d', layout: 'tsne', colourBy: 'cluster', sizeBy: 'pagerank', edges: ['link', 'embed', 'property'], delay: 1.5, panel: 'note', aroundSelection: false, physics: { ...DEFAULT_PHYSICS }, spaceEnvironment: { grid: true, stars: true }, spaceDisplay: { ...DEFAULT_SPACE_DISPLAY }, spaceWidget: 'cube' };
 const COLOUR_BY: readonly ColourBy[] = [...CATEGORY_BY, ...NUMBER_BY];
 
 export class ExplorerLeafView extends ItemView {
@@ -215,6 +216,7 @@ export class ExplorerLeafView extends ItemView {
 				if (typeof s.spaceEnvironment.stars === 'boolean') this.state.spaceEnvironment.stars = s.spaceEnvironment.stars;
 			}
 			if (s.spaceDisplay !== undefined) this.state.spaceDisplay = readSpaceDisplay(s.spaceDisplay);
+			if (s.spaceWidget !== undefined) this.state.spaceWidget = readSpaceWidget(s.spaceWidget);
 			if (typeof s.physics === 'object' && s.physics !== null) {
 				const p = { ...DEFAULT_PHYSICS };
 				for (const [key, min, max] of SLIDERS) {
@@ -232,6 +234,7 @@ export class ExplorerLeafView extends ItemView {
 		enhanced?.setDisplay?.(this.state.spaceDisplay);
 		this.spaceNavigation?.setEnvironment(this.state.spaceEnvironment);
 		this.spaceNavigation?.setDisplay(this.state.spaceDisplay);
+		this.spaceNavigation?.setWidgetVariant(this.state.spaceWidget);
 		await super.setState(state, result);
 		this.render(true);
 	}
@@ -889,7 +892,10 @@ export class ExplorerLeafView extends ItemView {
 				} : undefined;
 				enhanced.setEnvironment?.(this.state.spaceEnvironment);
 				enhanced.setDisplay?.(this.state.spaceDisplay);
-				this.spaceNavigation = new SpaceNavigation(this.spaceHost, this.space, this.plugin.t, environment, display, this.plugin.settings.show3dWidget);
+				this.spaceNavigation = new SpaceNavigation(this.spaceHost, this.space, this.plugin.t, environment, display, this.plugin.settings.show3dWidget, {
+					value: this.state.spaceWidget,
+					change: (value) => { this.state.spaceWidget = value; this.save(); },
+				});
 			}
 		}
 		const index = new Map(ids.map((id, i) => [id, i]));

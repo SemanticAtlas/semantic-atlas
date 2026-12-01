@@ -2,7 +2,7 @@ import type { MessageKey } from './en';
 
 export const fr: Record<MessageKey, string> = {
 	'settings.show3dWidget.name': 'Afficher le widget de navigation 3D',
-	'settings.show3dWidget.desc': 'Afficher le cube d’orientation, la boussole et les commandes de rotation dans les vues explorateur 3D.',
+	'settings.show3dWidget.desc': 'Afficher le widget d’orientation choisi, la boussole et les commandes de rotation dans les vues explorateur 3D.',
 	'settings.debug.name': 'Mode débogage',
 	'settings.ribbon.heading': 'Icônes du ruban',
 	'settings.ribbon.menu': 'Vues Semantic Atlas',
@@ -531,6 +531,12 @@ export const fr: Record<MessageKey, string> = {
 	"explorer.mode.3d": "Espace (3D)",
 	'space.navigation': 'Navigation de la caméra 3D',
 	'space.cubeHelp': 'Glissez le cube pour orbiter, ou cliquez sur le cube, la boussole ou les flèches courbes pour tourner. Les flèches du clavier tournent de 45 degrés ; Début rétablit la vue initiale. La boussole indique les axes du graphe, pas une direction géographique.',
+	'space.axesHelp': 'Glissez le widget pour orbiter, ou cliquez sur un axe, la boussole ou les flèches courbes pour tourner. Les flèches du clavier tournent de 45 degrés ; Début rétablit la vue initiale. La boussole indique les axes du graphe, pas une direction géographique.',
+	'space.widget': 'Widget de navigation',
+	'space.widgetHidden': 'Masqué dans les réglages de l’extension.',
+	'space.widget.cube': 'Cube',
+	'space.widget.axes': 'Axes',
+	'space.widget.sphere': 'Sphère',
 	'space.home': 'Rétablir l’orientation initiale et cadrer le graphe',
 	'space.rotateLeft': 'Tourner à gauche de 45 degrés',
 	'space.rotateRight': 'Tourner à droite de 45 degrés',
