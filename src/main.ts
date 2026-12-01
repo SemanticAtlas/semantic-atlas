@@ -1,9 +1,9 @@
-import { Notice, Platform, Plugin, TFile, getLanguage, type WorkspaceLeaf } from 'obsidian';
+import { Menu, Notice, Platform, Plugin, TFile, getLanguage, type WorkspaceLeaf } from 'obsidian';
 import { createAtlas, type Atlas } from '@semanticatlas/core';
 import engineWasm from '@semanticatlas/engine/engine.wasm';
 import { createTranslator, pickLocale, type Translate } from './i18n';
 import { createLogger, type Logger } from './log';
-import { DEFAULT_SETTINGS, migrateSettings, type SemanticAtlasSettings } from './settings/schema';
+import { DEFAULT_SETTINGS, RIBBON_ACTIONS, migrateSettings, type RibbonAction, type SemanticAtlasSettings } from './settings/schema';
 import { SemanticAtlasSettingTab } from './settings/tab';
 import { IndexingService, type IndexState } from './indexing/service';
 import { AnalysisService } from './analysis/service';
@@ -14,6 +14,12 @@ import { LlmNamingModal } from './views/llm-modal';
 import { RelatedNotesView, VIEW_TYPE_RELATED } from './views/related';
 import { RelationsLeafView, VIEW_TYPE_RELATIONS, type RelationsViewState } from './views/relations';
 import { SemanticSearchModal } from './views/search-modal';
+import { SemanticSearchView, VIEW_TYPE_SEARCH } from './views/search';
+import { moveRelatedPreferences, type RelatedPreference } from './indexing/related-preferences';
+import { localSemanticIds } from './explorer/local';
+import { SUBMAP_MAX } from './explorer/submap';
+import { EditorSuggestions } from './views/editor-suggestions';
+import { BASES_VIEW_TYPE, SemanticBasesView } from './views/bases';
 
 export default class SemanticAtlasPlugin extends Plugin {
 	override settings: SemanticAtlasSettings = { ...DEFAULT_SETTINGS };
@@ -26,6 +32,8 @@ export default class SemanticAtlasPlugin extends Plugin {
 	analysis!: AnalysisService;
 	private statusBar: HTMLElement | null = null;
 	private changeTimers = new Map<string, number>();
+	private readonly ribbon = new Map<RibbonAction, HTMLElement>();
+	private readonly explorerOrigins = new Map<string, WorkspaceLeaf>();
 
 	override async onload(): Promise<void> {
 		this.t = createTranslator(pickLocale(getLanguage()));
@@ -43,7 +51,18 @@ export default class SemanticAtlasPlugin extends Plugin {
 			callback: () => void this.openRelations({ local: true }, 'sidebar'),
 		});
 		this.index = new IndexingService(this.app, () => this.settings.index, this.log);
+		const basesRegistered = this.registerBasesView(BASES_VIEW_TYPE, {
+			name: this.t('bases.viewName'),
+			icon: 'network',
+			factory: (controller, container) => new SemanticBasesView(controller, container, this),
+			options: () => [{
+				type: 'file', key: 'source', displayName: this.t('bases.source'),
+				placeholder: this.t('bases.chooseSource'), filter: (file) => file.extension === 'md',
+			}],
+		});
+		if (!basesRegistered) this.log.debug('Bases is disabled; the semantic Bases view is not registered');
 		this.registerView(VIEW_TYPE_RELATED, (leaf) => new RelatedNotesView(leaf, this));
+		this.registerView(VIEW_TYPE_SEARCH, (leaf) => new SemanticSearchView(leaf, this));
 		this.addCommand({ id: 'set-up-semantic-index', name: this.t('commands.setUpIndex'), callback: () => void this.setUpIndex() });
 		this.addCommand({
 			id: 'search-by-meaning',
@@ -52,7 +71,39 @@ export default class SemanticAtlasPlugin extends Plugin {
 				new SemanticSearchModal(this.app, this.index, this.t).open();
 			},
 		});
+		this.addCommand({ id: 'open-semantic-search', name: this.t('commands.openSearch'), callback: () => void this.openSearch() });
+		this.addCommand({
+			id: 'search-selection-by-meaning',
+			name: this.t('commands.searchSelection'),
+			editorCheckCallback: (checking, editor) => {
+				const selection = editor.getSelection().trim();
+				if (!selection) return false;
+				if (!checking) void this.openSearch(selection);
+				return true;
+			},
+		});
 		this.addCommand({ id: 'open-related-notes', name: this.t('commands.openRelated'), callback: () => void this.openRelated() });
+		this.addCommand({
+			id: 'related-to-selection',
+			name: this.t('commands.relatedSelection'),
+			editorCheckCallback: (checking, editor, info) => {
+				const text = editor.getSelection().trim();
+				const file = info.file;
+				if (!text || !file) return false;
+				if (!checking) void this.openRelated({ text, path: file.path });
+				return true;
+			},
+		});
+		this.addCommand({
+			id: 'insert-related-link',
+			name: this.t('commands.insertRelatedLink'),
+			editorCheckCallback: (checking, editor, info) => {
+				const file = info.file;
+				if (!file || !this.index.isReady() || !this.index.hasNote(file.path)) return false;
+				if (!checking) new EditorSuggestions(this, editor, file).open();
+				return true;
+			},
+		});
 		this.addCommand({
 			id: 'open-random-close-note',
 			name: this.t('commands.randomClose'),
@@ -102,6 +153,7 @@ export default class SemanticAtlasPlugin extends Plugin {
 		this.addCommand({ id: 'open-landscape', name: this.t('commands.openLandscape'), callback: () => void this.openLandscape() });
 		this.registerView(VIEW_TYPE_EXPLORER, (leaf) => new ExplorerLeafView(leaf, this));
 		this.addCommand({ id: 'open-explorer', name: this.t('commands.openExplorer'), callback: () => void this.openExplorer(null) });
+		this.createRibbon();
 		this.addCommand({
 			id: 'open-explorer-here',
 			name: this.t('commands.openExplorerHere'),
@@ -112,6 +164,35 @@ export default class SemanticAtlasPlugin extends Plugin {
 				return true;
 			},
 		});
+		this.addCommand({
+			id: 'return-to-explorer',
+			name: this.t('commands.returnExplorer'),
+			checkCallback: (checking) => {
+				const file = this.app.workspace.getActiveFile();
+				const origin = file ? this.explorerOrigin(file.path) : null;
+				if (!origin) return false;
+				if (!checking) void this.app.workspace.revealLeaf(origin);
+				return true;
+			},
+		});
+		this.addCommand({
+			id: 'open-local-semantic-graph',
+			name: this.t('commands.openLocalExplorer'),
+			checkCallback: (checking) => {
+				const file = this.app.workspace.getActiveFile();
+				if (!file || !this.index.hasNote(file.path) || !this.analysis.result()?.notes.has(file.path)) return false;
+				if (!checking) void this.openLocalExplorer(file);
+				return true;
+			},
+		});
+		this.registerEvent(this.app.workspace.on('editor-menu', (menu, _editor, info) => {
+			const origin = info.file ? this.explorerOrigin(info.file.path) : null;
+			if (origin) menu.addItem((item) => item.setTitle(this.t('commands.returnExplorer')).setIcon('orbit').onClick(() => void this.app.workspace.revealLeaf(origin)));
+			const file = info.file;
+			if (file && this.index.hasNote(file.path) && this.analysis.result()?.notes.has(file.path)) {
+				menu.addItem((item) => item.setTitle(this.t('commands.openLocalExplorer')).setIcon('orbit').onClick(() => void this.openLocalExplorer(file)));
+			}
+		}));
 		this.addCommand({
 			id: 'name-clusters-with-llm',
 			name: this.t('commands.nameWithLlm'),
@@ -149,15 +230,23 @@ export default class SemanticAtlasPlugin extends Plugin {
 			this.registerEvent(this.app.metadataCache.on('changed', (file) => this.onNoteChanged(file)));
 			this.registerEvent(
 				this.app.vault.on('rename', (file, oldPath) => {
+					const origin = this.explorerOrigins.get(oldPath);
+					if (origin) {
+						this.explorerOrigins.delete(oldPath);
+						this.explorerOrigins.set(file.path, origin);
+					}
 					void this.index.remove(oldPath);
 					void this.moveJudged(oldPath, file.path);
+					this.moveRelatedPreferences(oldPath, file.path);
 					if (file instanceof TFile) this.onNoteChanged(file);
 				}),
 			);
 			this.registerEvent(
 				this.app.vault.on('delete', (file) => {
+					this.explorerOrigins.delete(file.path);
 					void this.index.remove(file.path);
 					void this.moveJudged(file.path, null);
+					this.moveRelatedPreferences(file.path, null);
 				}),
 			);
 		});
@@ -237,12 +326,48 @@ export default class SemanticAtlasPlugin extends Plugin {
 		}).open();
 	}
 
-	async openRelated(): Promise<void> {
+	async openRelated(selection?: { text: string; path: string }): Promise<void> {
 		const { workspace } = this.app;
 		const leaf = workspace.getLeavesOfType(VIEW_TYPE_RELATED)[0] ?? workspace.getRightLeaf(false);
 		if (!leaf) return;
 		if (leaf.view.getViewType() !== VIEW_TYPE_RELATED) await leaf.setViewState({ type: VIEW_TYPE_RELATED, active: true });
+		if (selection && leaf.view instanceof RelatedNotesView) await leaf.view.setSourceSelection(selection.text, selection.path);
 		await workspace.revealLeaf(leaf);
+	}
+
+	async openSearch(query?: string): Promise<void> {
+		const { workspace } = this.app;
+		const leaf = workspace.getLeavesOfType(VIEW_TYPE_SEARCH)[0] ?? workspace.getRightLeaf(false);
+		if (!leaf) return;
+		if (leaf.view.getViewType() !== VIEW_TYPE_SEARCH) await leaf.setViewState({ type: VIEW_TYPE_SEARCH, active: true });
+		if (query !== undefined && leaf.view instanceof SemanticSearchView) leaf.view.setQuery(query);
+		await workspace.revealLeaf(leaf);
+	}
+
+	setRelatedPreferences(preferences: RelatedPreference[]): boolean {
+		if (this.settingsReadOnly) {
+			new Notice(this.t('related.readOnly'));
+			return false;
+		}
+		this.settings.relatedPreferences = preferences;
+		void this.saveSettings().catch((error: unknown) => {
+			this.log.error('saving related note preferences', error);
+			new Notice(this.t('related.saveError'));
+		});
+		this.refreshRelatedViews();
+		return true;
+	}
+
+	private refreshRelatedViews(): void {
+		for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_RELATED)) {
+			if (leaf.view instanceof RelatedNotesView) leaf.view.refreshPreferences();
+		}
+	}
+
+	private moveRelatedPreferences(oldPath: string, newPath: string | null): void {
+		const previous = this.settings.relatedPreferences;
+		const updated = moveRelatedPreferences(previous, oldPath, newPath);
+		if (JSON.stringify(previous) !== JSON.stringify(updated)) this.setRelatedPreferences(updated);
 	}
 
 	/** Asks before sending the cluster titles to the language model, then shows the proposals. */
@@ -258,6 +383,109 @@ export default class SemanticAtlasPlugin extends Plugin {
 		else if (focus && leaf.view instanceof ExplorerLeafView) leaf.view.focusNote(focus);
 		if (suggestions && leaf.view instanceof ExplorerLeafView) leaf.view.showSuggestions();
 		await workspace.revealLeaf(leaf);
+	}
+
+	async openLocalExplorer(file: TFile): Promise<void> {
+		const id = file.path;
+		const original = this.analysis.result();
+		if (!this.index.hasNote(id) || !original || !original.notes.has(id)) {
+			new Notice(this.t('explorer.localUnavailable'));
+			return;
+		}
+		const ids = localSemanticIds(id, this.index.related(id, 19).map((hit) => hit.id), original.notes);
+		if (ids.length < 10) {
+			new Notice(this.t('explorer.submap.tooFew', { count: ids.length, min: 10, max: SUBMAP_MAX }));
+			return;
+		}
+		const notice = new Notice(this.t('explorer.submap.computing', { count: ids.length }), 0);
+		try {
+			const sub = await this.analysis.analyseSubset(ids);
+			if (this.analysis.result() !== original || file.path !== id || this.app.vault.getFileByPath(id) !== file || !this.index.hasNote(id)) {
+				new Notice(this.t('explorer.submapChanged'));
+				return;
+			}
+			if (sub.skipped || !sub.notes.has(id)) {
+				new Notice(this.t('explorer.localUnavailable'));
+				return;
+			}
+			const leaf = this.app.workspace.getLeaf('tab');
+			await leaf.setViewState({ type: VIEW_TYPE_EXPLORER, active: true });
+			if (!(leaf.view instanceof ExplorerLeafView) || !leaf.view.openLocalResult(original, sub, id)) {
+				leaf.detach();
+				new Notice(this.t('explorer.submapChanged'));
+				return;
+			}
+			await this.app.workspace.revealLeaf(leaf);
+		} catch (error) {
+			this.log.error('open local semantic graph', error);
+			new Notice(this.t('landscape.error', { message: error instanceof Error ? error.message : String(error) }));
+		} finally {
+			notice.hide();
+		}
+	}
+
+	rememberExplorerOrigin(path: string, leaf: WorkspaceLeaf): void {
+		this.explorerOrigins.set(path, leaf);
+	}
+
+	private explorerOrigin(path: string): WorkspaceLeaf | null {
+		const leaf = this.explorerOrigins.get(path);
+		if (!leaf) return null;
+		if (this.app.workspace.getLeavesOfType(VIEW_TYPE_EXPLORER).includes(leaf)) return leaf;
+		this.explorerOrigins.delete(path);
+		return null;
+	}
+
+	private createRibbon(): void {
+		const icons: Record<RibbonAction, string> = {
+			menu: 'orbit', explorer: 'orbit', localExplorer: 'scan-eye', graph: 'git-fork', localGraph: 'network',
+			landscape: 'map', search: 'search', related: 'link',
+		};
+		const open = (action: Exclude<RibbonAction, 'menu'>): void => {
+			switch (action) {
+				case 'explorer': void this.openExplorer(null); break;
+				case 'localExplorer': {
+					const file = this.app.workspace.getActiveFile();
+					if (file) void this.openLocalExplorer(file);
+					else new Notice(this.t('relations.noActiveNote'));
+					break;
+				}
+				case 'graph': void this.openRelations({ local: false }, 'tab'); break;
+				case 'localGraph': void this.openRelations({ local: true }, 'sidebar'); break;
+				case 'landscape': void this.openLandscape(); break;
+				case 'search': void this.openSearch(); break;
+				case 'related': void this.openRelated(); break;
+			}
+		};
+		for (const action of RIBBON_ACTIONS) {
+			const element = this.addRibbonIcon(icons[action], this.t(`settings.ribbon.${action}`), (event) => {
+				if (action !== 'menu') {
+					open(action);
+					return;
+				}
+				const menu = new Menu();
+				for (const item of RIBBON_ACTIONS) {
+					if (item === 'menu') continue;
+					menu.addItem((entry) => entry.setTitle(this.t(`settings.ribbon.${item}`)).setIcon(icons[item]).onClick(() => open(item)));
+				}
+				if (event.detail === 0) {
+					const rect = element.getBoundingClientRect();
+					menu.showAtPosition({ x: rect.right, y: rect.top });
+				} else menu.showAtMouseEvent(event);
+			});
+			this.ribbon.set(action, element);
+		}
+		this.updateRibbonVisibility();
+	}
+
+	updateRibbonVisibility(): void {
+		for (const [action, element] of this.ribbon) element.toggle(this.settings.ribbon[action]);
+	}
+
+	update3dWidgetVisibility(): void {
+		for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_EXPLORER)) {
+			if (leaf.view instanceof ExplorerLeafView) leaf.view.update3dWidgetVisibility();
+		}
 	}
 
 	/** Keeps the judged suggestions in step with renamed and deleted notes. */
@@ -314,7 +542,15 @@ export default class SemanticAtlasPlugin extends Plugin {
 
 	/** Called by Obsidian when data.json changed on disk, for example after a sync. */
 	override async onExternalSettingsChange(): Promise<void> {
+		const previousCentring = this.settings.index.centring;
 		await this.loadSettings();
+		if (previousCentring !== this.settings.index.centring) {
+			this.analysis.reset();
+			this.index.centringChanged();
+		}
+		this.updateRibbonVisibility();
+		this.update3dWidgetVisibility();
+		this.refreshRelatedViews();
 	}
 
 	async loadSettings(): Promise<void> {

@@ -7,14 +7,25 @@
  */
 
 import { DEFAULT_MODEL, MODELS } from '@semanticatlas/core';
+import { readRelatedPreferences, type RelatedPreference } from '../indexing/related-preferences';
+import { DEFAULT_GRAPH_KEYS, readGraphKeys, type GraphKeys } from '../views/graph-keyboard';
 
-export const SETTINGS_VERSION = 3;
+export const SETTINGS_VERSION = 9;
+
+export const RIBBON_ACTIONS = ['menu', 'explorer', 'localExplorer', 'graph', 'localGraph', 'landscape', 'search', 'related'] as const;
+export type RibbonAction = (typeof RIBBON_ACTIONS)[number];
+export type RibbonSettings = Record<RibbonAction, boolean>;
+export const DEFAULT_RIBBON_SETTINGS: Readonly<RibbonSettings> = Object.freeze({
+	menu: true, explorer: false, localExplorer: false, graph: false, localGraph: false, landscape: false, search: false, related: false,
+});
 
 export interface IndexSettings {
 	/** Index the vault (on desktop). Off until the user turns it on and the model is present. */
 	enabled: boolean;
 	/** Index on phones and tablets too (off by default: memory and battery). */
 	onMobile: boolean;
+	/** Centre vectors using the French/English language heuristic. */
+	centring: boolean;
 	/** Weight of the title in a note's vector, 0 to 1. */
 	titleWeight: number;
 	/** Largest passage, in model tokens (64 to 512). */
@@ -98,14 +109,19 @@ export interface SemanticAtlasSettings {
 	version: typeof SETTINGS_VERSION;
 	/** Show debug and warning messages in the developer console. */
 	debug: boolean;
+	show3dWidget: boolean;
 	index: IndexSettings;
 	analysis: AnalysisSettings;
 	llm: LlmSettings;
+	relatedPreferences: RelatedPreference[];
+	graphKeys: GraphKeys;
+	ribbon: RibbonSettings;
 }
 
 export const DEFAULT_INDEX_SETTINGS: Readonly<IndexSettings> = Object.freeze({
 	enabled: false,
 	onMobile: false,
+	centring: true,
 	titleWeight: 0.2,
 	maxChunkTokens: 256,
 	overlapTokens: 32,
@@ -131,9 +147,13 @@ export const DEFAULT_ANALYSIS_SETTINGS: Readonly<AnalysisSettings> = Object.free
 export const DEFAULT_SETTINGS: Readonly<SemanticAtlasSettings> = Object.freeze({
 	version: SETTINGS_VERSION,
 	debug: false,
+	show3dWidget: true,
 	index: DEFAULT_INDEX_SETTINGS,
 	analysis: DEFAULT_ANALYSIS_SETTINGS,
 	llm: DEFAULT_LLM_SETTINGS,
+	relatedPreferences: [],
+	graphKeys: DEFAULT_GRAPH_KEYS,
+	ribbon: DEFAULT_RIBBON_SETTINGS,
 });
 
 export interface MigrationResult {
@@ -162,6 +182,18 @@ const MIGRATIONS: ReadonlyArray<(raw: Raw) => Raw> = [
 	(raw) => ({ ...raw, version: 2, index: { ...DEFAULT_INDEX_SETTINGS } }),
 	// 2 -> 3: analysis settings (resolution, axes, manual names, date source).
 	(raw) => ({ ...raw, version: 3, analysis: { ...DEFAULT_ANALYSIS_SETTINGS } }),
+	// 3 -> 4: preferences for individual related notes.
+	(raw) => ({ ...raw, version: 4, relatedPreferences: [] }),
+	// 4 -> 5: graph navigation keys.
+	(raw) => ({ ...raw, version: 5, graphKeys: { ...DEFAULT_GRAPH_KEYS } }),
+	// 5 -> 6: one ribbon menu by default; direct view icons are optional.
+	(raw) => ({ ...raw, version: 6, ribbon: { ...DEFAULT_RIBBON_SETTINGS } }),
+	// 6 -> 7: an optional shortcut for the local semantic graph.
+	(raw) => ({ ...raw, version: 7 }),
+	// 7 -> 8: the 3D navigation widget remains visible by default.
+	(raw) => ({ ...raw, version: 8 }),
+	// 8 -> 9: keep the existing centring unless the user opts out.
+	(raw) => ({ ...raw, version: 9 }),
 ];
 
 const bool = (v: unknown, d: boolean): boolean => (typeof v === 'boolean' ? v : d);
@@ -177,6 +209,7 @@ const normalizeIndex = (raw: unknown): IndexSettings => {
 	return {
 		enabled: bool(r.enabled, d.enabled),
 		onMobile: bool(r.onMobile, d.onMobile),
+		centring: bool(r.centring, d.centring),
 		titleWeight: num(r.titleWeight, d.titleWeight, 0, 1, false),
 		maxChunkTokens: num(r.maxChunkTokens, d.maxChunkTokens, 64, 512),
 		overlapTokens: num(r.overlapTokens, d.overlapTokens, 0, 128),
@@ -228,9 +261,13 @@ const normalizeAnalysis = (raw: unknown): AnalysisSettings => {
 const normalize = (raw: Raw): SemanticAtlasSettings => ({
 	version: SETTINGS_VERSION,
 	debug: typeof raw.debug === 'boolean' ? raw.debug : DEFAULT_SETTINGS.debug,
+	show3dWidget: bool(raw.show3dWidget, DEFAULT_SETTINGS.show3dWidget),
 	index: normalizeIndex(raw.index),
 	analysis: normalizeAnalysis(raw.analysis),
 	llm: normalizeLlm(raw.llm),
+	relatedPreferences: readRelatedPreferences(raw.relatedPreferences),
+	graphKeys: readGraphKeys(raw.graphKeys),
+	ribbon: Object.fromEntries(RIBBON_ACTIONS.map((key) => [key, bool(isRecord(raw.ribbon) ? raw.ribbon[key] : undefined, DEFAULT_RIBBON_SETTINGS[key])])) as RibbonSettings,
 });
 
 const PROVIDERS: readonly LlmProvider[] = ['off', 'openai', 'ollama'];

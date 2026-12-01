@@ -2,27 +2,24 @@
  * The explorer: every analysed note placed by meaning, coloured and sized by a chosen variable,
  * with the explicit links, suggested links (with their reasons and the three actions), a drift
  * through the closest notes, and the card of the selected note. Display choices are saved with
- * the view. Nothing here writes to a note, except the "Link" action, on click.
+ * the view. Notes and exports are written only after an explicit action.
  */
-import { ItemView, Menu, Notice, Platform, TFile, setIcon, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
+import { ItemView, Menu, Notice, Platform, TFile, normalizePath, setIcon, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
 import {
 	ExplorerView,
 	PhysicsClient,
 	SpaceView,
-	categoricalColours,
 	physicsEdges,
 	similarityAtCentile,
 	colourOf,
+	cleanMarkdown,
 	driftStep,
-	numericColours,
 	sizes,
-	SEQUENTIAL,
-	MISSING_COLOUR,
 	type AnalysisResult,
 	type ExplorerEdge,
 	type ExplorerEdgeKind,
 	type ExplorerOptions,
-	type ExplorerLegend,
+	type SpaceOptions,
 	type ProjectionMethod,
 	type ProjectionResult,
 	type Suggestion,
@@ -30,16 +27,22 @@ import {
 import engineWasm from '@semanticatlas/engine/engine.wasm';
 import physicsWorkerCode from 'virtual:physics-worker';
 import type SemanticAtlasPlugin from '../main';
+import { installGraphKeyboard } from './graph-keyboard';
+import { zoomExplorer } from './explorer-navigation';
+import { SpaceNavigation } from './space-navigation';
+import { DEFAULT_SPACE_DISPLAY, readSpaceDisplay, type SpaceDisplay } from './space-display';
 import type { MessageKey } from '../i18n';
 import { collectRelations } from '../adapter/collect';
 import { linkResolver, readNotes } from '../adapter/vault';
 import { SUBMAP_KINDS, SUBMAP_MAX, SUBMAP_MIN, subsetFor, type SubmapKind } from '../explorer/submap';
-import { CATEGORY_BY, NUMBER_BY, SIZE_BY, categoryValues, isCategory, numericValues, sizeValues, type ColourBy, type SizeBy, type VariableContext } from '../explorer/variables';
+import { encodeColours } from '../explorer/encoding';
+import { selectionCanvas, selectionOutline } from '../explorer/export';
+import { CATEGORY_BY, NUMBER_BY, SIZE_BY, sizeValues, type ColourBy, type SizeBy, type VariableContext } from '../explorer/variables';
 
 export const VIEW_TYPE_EXPLORER = 'semantic-atlas-explorer';
 
 const EDGE_KINDS: ExplorerEdgeKind[] = ['link', 'embed', 'property', 'suggested'];
-const PANELS = ['note', 'suggestions', 'forces'] as const;
+const PANELS = ['note', 'suggestions', 'collection', 'forces'] as const;
 type Panel = (typeof PANELS)[number];
 const SUGGESTIONS_SHOWN = 40;
 
@@ -100,6 +103,8 @@ const SLIDERS: readonly [keyof PhysicsState, number, number, number][] = [
 const EDGE_SETTINGS: readonly (keyof PhysicsState)[] = ['links', 'semantic', 'semanticCentile'];
 
 type Mode = '2d' | '3d';
+type HoverCallback = { onHover: (id: string | null) => void };
+type SpaceEnvironment = { grid: boolean; stars: boolean };
 /** Positions of the notes; `z` in 3D. */
 interface Pos {
 	x: Float32Array;
@@ -120,13 +125,15 @@ interface ExplorerState extends Record<string, unknown> {
 	/** Suggestions about the selected note only. */
 	aroundSelection: boolean;
 	physics: PhysicsState;
+	spaceEnvironment: SpaceEnvironment;
+	spaceDisplay: SpaceDisplay;
 }
 
-const DEFAULT_STATE: ExplorerState = { mode: '2d', layout: 'tsne', colourBy: 'cluster', sizeBy: 'pagerank', edges: ['link', 'embed', 'property'], delay: 1.5, panel: 'note', aroundSelection: false, physics: { ...DEFAULT_PHYSICS } };
+const DEFAULT_STATE: ExplorerState = { mode: '2d', layout: 'tsne', colourBy: 'cluster', sizeBy: 'pagerank', edges: ['link', 'embed', 'property'], delay: 1.5, panel: 'note', aroundSelection: false, physics: { ...DEFAULT_PHYSICS }, spaceEnvironment: { grid: true, stars: true }, spaceDisplay: { ...DEFAULT_SPACE_DISPLAY } };
 const COLOUR_BY: readonly ColourBy[] = [...CATEGORY_BY, ...NUMBER_BY];
 
 export class ExplorerLeafView extends ItemView {
-	private state: ExplorerState = { ...DEFAULT_STATE, edges: [...DEFAULT_STATE.edges] };
+	private state: ExplorerState = { ...DEFAULT_STATE, edges: [...DEFAULT_STATE.edges], spaceEnvironment: { ...DEFAULT_STATE.spaceEnvironment }, spaceDisplay: { ...DEFAULT_STATE.spaceDisplay } };
 	private explorer: ExplorerView | null = null;
 	private toolbar: HTMLElement | null = null;
 	private message: HTMLElement | null = null;
@@ -138,16 +145,26 @@ export class ExplorerLeafView extends ItemView {
 	private crumbs: HTMLElement | null = null;
 	private ids: string[] = [];
 	private selected: string | null = null;
+	private readonly collection = new Set<string>();
+	private exporting = false;
 	private pendingFocus: string | null = null;
 	private drift: { timer: number | null; path: { id: string; similarity: number }[] } = { timer: null, path: [] };
 	private ticket = 0;
+	private readyTicket = -1;
 	/** Projections computed, by level and method, with the ids they were computed for. */
 	private projections = new Map<string, { ids: string[]; result: AnalysisResult; projection: ProjectionResult }>();
 	private quality: HTMLElement | null = null;
-	private explorerOptions: Partial<ExplorerOptions> | null = null;
+	private explorerOptions: (Partial<ExplorerOptions> & HoverCallback) | null = null;
 	private mapHost: HTMLElement | null = null;
+	private mainEl: HTMLElement | null = null;
+	private navigationEl: HTMLElement | null = null;
+	private expandedEl: HTMLElement | null = null;
+	private expanded = false;
+	private hoverPreview: HTMLElement | null = null;
+	private hoverTicket = 0;
 	private spaceHost: HTMLElement | null = null;
 	private space: SpaceView | null = null;
+	private spaceNavigation: SpaceNavigation | null = null;
 	private physics: PhysicsClient | null = null;
 	private physicsReady: Promise<PhysicsClient> | null = null;
 	private physicsUrl: string | null = null;
@@ -193,6 +210,11 @@ export class ExplorerLeafView extends ItemView {
 			if (typeof s.delay === 'number' && Number.isFinite(s.delay)) this.state.delay = Math.min(10, Math.max(0.1, s.delay));
 			if (PANELS.includes(s.panel as Panel)) this.state.panel = s.panel as Panel;
 			if (typeof s.aroundSelection === 'boolean') this.state.aroundSelection = s.aroundSelection;
+			if (typeof s.spaceEnvironment === 'object' && s.spaceEnvironment !== null) {
+				if (typeof s.spaceEnvironment.grid === 'boolean') this.state.spaceEnvironment.grid = s.spaceEnvironment.grid;
+				if (typeof s.spaceEnvironment.stars === 'boolean') this.state.spaceEnvironment.stars = s.spaceEnvironment.stars;
+			}
+			if (s.spaceDisplay !== undefined) this.state.spaceDisplay = readSpaceDisplay(s.spaceDisplay);
 			if (typeof s.physics === 'object' && s.physics !== null) {
 				const p = { ...DEFAULT_PHYSICS };
 				for (const [key, min, max] of SLIDERS) {
@@ -205,8 +227,17 @@ export class ExplorerLeafView extends ItemView {
 			}
 			if (typeof s.focus === 'string') this.pendingFocus = s.focus;
 		}
+		const enhanced: (SpaceView & { setEnvironment?: (environment: SpaceEnvironment) => void; setDisplay?: (display: SpaceDisplay) => void }) | null = this.space;
+		enhanced?.setEnvironment?.(this.state.spaceEnvironment);
+		enhanced?.setDisplay?.(this.state.spaceDisplay);
+		this.spaceNavigation?.setEnvironment(this.state.spaceEnvironment);
+		this.spaceNavigation?.setDisplay(this.state.spaceDisplay);
 		await super.setState(state, result);
 		this.render(true);
+	}
+
+	update3dWidgetVisibility(): void {
+		this.spaceNavigation?.setWidgetVisible(this.plugin.settings.show3dWidget);
 	}
 
 	/** Selects a note and centres the map on it (command "Open in the explorer"). */
@@ -223,6 +254,16 @@ export class ExplorerLeafView extends ItemView {
 		this.render(false);
 	}
 
+	/** Creates an independent semantic sub-map around an open note. */
+	openLocalResult(original: AnalysisResult, result: AnalysisResult, id: string): boolean {
+		if (!this.mainEl || this.current() !== original) return false;
+		this.selected = id;
+		this.pendingFocus = id;
+		this.levels.push({ label: this.t('explorer.localLabel', { note: this.label(id) }), result });
+		this.renderLevel();
+		return true;
+	}
+
 	override async onOpen(): Promise<void> {
 		const { contentEl } = this;
 		contentEl.empty();
@@ -233,9 +274,15 @@ export class ExplorerLeafView extends ItemView {
 		this.crumbs = contentEl.createEl('nav', { cls: 'semantic-atlas-crumbs', attr: { 'aria-label': this.plugin.t('explorer.submap.crumbs') } });
 		this.crumbs.hide();
 		const main = contentEl.createDiv({ cls: 'semantic-atlas-explorer-main' });
+		this.mainEl = main;
 		const host = main.createDiv({ cls: 'semantic-atlas-explorer-map' });
+		this.navigationEl = host.createDiv({ cls: 'semantic-atlas-relations-navigation' });
+		this.renderNavigation();
+		this.hoverPreview = host.createDiv({ cls: 'semantic-atlas-explorer-hover', attr: { 'aria-hidden': 'true' } });
+		this.hoverPreview.hide();
 		this.mapHost = host.createDiv({ cls: 'semantic-atlas-explorer-mode' });
 		this.spaceHost = host.createDiv({ cls: 'semantic-atlas-explorer-mode' });
+		this.register(installGraphKeyboard(host, () => this.plugin.settings.graphKeys));
 		this.spaceHost.hide();
 		this.side = main.createDiv({ cls: 'semantic-atlas-explorer-side' });
 		const t = this.plugin.t;
@@ -256,11 +303,22 @@ export class ExplorerLeafView extends ItemView {
 				this.selected = id;
 				this.renderSide();
 			},
+			onHover: (id) => void this.showHoverPreview(id),
 			onOpen: (id) => {
 				this.openNote(id);
 			},
 		};
 		this.explorer = new ExplorerView(this.mapHost, this.explorerOptions);
+		this.registerDomEvent(contentEl.ownerDocument, 'keydown', (event) => {
+			if (event.key === 'Escape' && this.expanded) {
+				event.preventDefault();
+				event.stopPropagation();
+				this.setExpanded(false);
+			}
+		}, true);
+		this.registerEvent(this.app.workspace.on('active-leaf-change', (leaf) => {
+			if (this.expanded && leaf !== this.leaf) this.setExpanded(false);
+		}));
 		this.updateDragging();
 		this.register(this.plugin.analysis.onChange(() => this.render(false)));
 		// The simulation stops when the view is hidden.
@@ -271,7 +329,24 @@ export class ExplorerLeafView extends ItemView {
 		this.registerEvent(this.app.workspace.on('layout-change', hide));
 		this.registerEvent(this.app.workspace.on('active-leaf-change', hide));
 		this.registerDomEvent(doc, 'visibilitychange', hide);
-		this.registerEvent(this.app.workspace.on('css-change', () => this.explorer?.refreshTheme()));
+		this.registerEvent(this.app.workspace.on('css-change', () => {
+			this.explorer?.refreshTheme();
+			this.space?.refreshTheme();
+			this.spaceNavigation?.updateFor();
+		}));
+		this.registerEvent(this.app.vault.on('rename', (file, oldPath) => {
+			const changed = [...this.collection].filter((id) => id === oldPath || id.startsWith(`${oldPath}/`));
+			for (const id of changed) {
+				this.collection.delete(id);
+				this.collection.add(file.path + id.slice(oldPath.length));
+			}
+			if (changed.length) this.renderSide();
+		}));
+		this.registerEvent(this.app.vault.on('delete', (file) => {
+			const changed = [...this.collection].filter((id) => id === file.path || id.startsWith(`${file.path}/`));
+			for (const id of changed) this.collection.delete(id);
+			if (changed.length) this.renderSide();
+		}));
 		this.render(true);
 		await Promise.resolve();
 	}
@@ -282,7 +357,12 @@ export class ExplorerLeafView extends ItemView {
 	}
 
 	override async onClose(): Promise<void> {
+		this.ticket++;
+		this.hoverTicket++;
+		if (this.expanded) this.setExpanded(false);
 		this.stopDrift();
+		this.spaceNavigation?.dispose();
+		this.spaceNavigation = null;
 		this.space?.dispose();
 		this.space = null;
 		this.physics?.terminate();
@@ -292,7 +372,83 @@ export class ExplorerLeafView extends ItemView {
 		this.physicsUrl = null;
 		this.explorer?.dispose();
 		this.explorer = null;
+		this.mainEl = null;
+		this.navigationEl = null;
+		this.hoverPreview = null;
 		await Promise.resolve();
+	}
+
+	private async showHoverPreview(id: string | null): Promise<void> {
+		const ticket = ++this.hoverTicket;
+		const el = this.hoverPreview;
+		if (!el) return;
+		el.empty();
+		if (!id) {
+			el.hide();
+			return;
+		}
+		const file = this.app.vault.getFileByPath(id);
+		if (!(file instanceof TFile)) {
+			el.hide();
+			return;
+		}
+		el.createEl('strong', { text: file.basename });
+		const excerpt = el.createEl('p', { cls: 'semantic-atlas-excerpt' });
+		el.show();
+		try {
+			const content = await this.app.vault.cachedRead(file);
+			if (ticket !== this.hoverTicket || this.hoverPreview !== el) return;
+			const shift = this.app.metadataCache.getFileCache(file)?.frontmatterPosition?.end.offset ?? 0;
+			const text = cleanMarkdown(content.slice(shift)).replace(/\s+/g, ' ').trim();
+			excerpt.setText(text.length > 280 ? `${text.slice(0, 279)}…` : text || this.t('explorer.emptyPreview'));
+		} catch (error) {
+			if (ticket !== this.hoverTicket || this.hoverPreview !== el) return;
+			this.plugin.log.error('explorer hover preview', error);
+			excerpt.setText(this.t('explorer.previewError'));
+		}
+	}
+
+	private setExpanded(expanded: boolean): void {
+		const main = this.mainEl;
+		if (!main || this.expanded === expanded) return;
+		this.expanded = expanded;
+		if (expanded) {
+			this.expandedEl = this.contentEl.ownerDocument.body.createDiv({ cls: 'semantic-atlas-explorer semantic-atlas-explorer-expanded' });
+			this.expandedEl.append(main);
+		} else {
+			this.contentEl.append(main);
+			this.expandedEl?.remove();
+			this.expandedEl = null;
+		}
+		this.renderNavigation();
+		this.onResize();
+		this.navigationEl?.querySelector<HTMLButtonElement>('[data-expand]')?.focus();
+	}
+
+	private renderNavigation(): void {
+		const nav = this.navigationEl;
+		if (!nav) return;
+		nav.empty();
+		const button = (label: string, icon: string, action: () => void): HTMLButtonElement => {
+			const el = nav.createEl('button', { cls: 'clickable-icon', attr: { 'aria-label': label, title: label } });
+			setIcon(el, icon);
+			el.addEventListener('click', action);
+			return el;
+		};
+		const current = (): ExplorerView | SpaceView | null => this.state.mode === '3d' ? this.space : this.explorer;
+		button(this.t('relations.zoomIn'), 'zoom-in', () => { const view = current(); if (view) zoomExplorer(view, 1.25); });
+		button(this.t('relations.zoomOut'), 'zoom-out', () => { const view = current(); if (view) zoomExplorer(view, 0.8); });
+		button(this.t('explorer.fit'), 'scan', () => current()?.fitAll());
+		const drifting = this.drift.timer !== null;
+		button(this.t(drifting ? 'explorer.driftStop' : 'explorer.driftStart'), drifting ? 'square' : 'play', () => {
+			if (this.drift.timer !== null) this.stopDrift();
+			else this.startDrift();
+			this.renderToolbar(this.current() !== null);
+			this.renderNavigation();
+		});
+		const expand = button(this.t(this.expanded ? 'relations.exitExpanded' : 'relations.expand'), this.expanded ? 'minimize-2' : 'maximize-2', () => this.setExpanded(!this.expanded));
+		expand.setAttribute('data-expand', '');
+		expand.setAttribute('aria-pressed', String(this.expanded));
 	}
 
 	private t(key: MessageKey, vars?: Record<string, string | number>): string {
@@ -303,16 +459,23 @@ export class ExplorerLeafView extends ItemView {
 		return this.app.vault.getFileByPath(id)?.basename ?? id;
 	}
 
-	private openNote(id: string, newLeaf = false): void {
+	private openNote(id: string): void {
 		const file = this.app.vault.getFileByPath(id);
-		if (file instanceof TFile) void this.app.workspace.getLeaf(newLeaf).openFile(file);
+		if (!(file instanceof TFile)) return;
+		const target = this.app.workspace.getLeaf('tab');
+		void target.openFile(file).then(() => {
+			this.plugin.rememberExplorerOrigin(file.path, this.leaf);
+		}).catch((error: unknown) => {
+			this.plugin.log.error('open explorer note', error);
+			new Notice(this.t('explorer.openError'));
+		});
 	}
 
 	private noteLink(parent: HTMLElement, id: string): HTMLElement {
 		const a = parent.createEl('a', { cls: 'internal-link', text: this.label(id), href: '#' });
 		a.addEventListener('click', (event) => {
 			event.preventDefault();
-			if (event.ctrlKey || event.metaKey) this.openNote(id, true);
+			if (event.ctrlKey || event.metaKey) this.openNote(id);
 			else this.selectNote(id);
 		});
 		a.addEventListener('dblclick', (event) => {
@@ -326,6 +489,7 @@ export class ExplorerLeafView extends ItemView {
 		this.selected = id;
 		this.explorer?.select(id, { centre: true });
 		this.space?.select(id);
+		if (this.state.mode === '3d') this.space?.centerOn(id);
 		this.renderSide();
 	}
 
@@ -364,16 +528,22 @@ export class ExplorerLeafView extends ItemView {
 	}
 
 	/** Opens the sub-map of the given notes. */
-	private async openSubmapOf(ids: readonly string[], label: string): Promise<void> {
-		if (ids.length < SUBMAP_MIN || ids.length > SUBMAP_MAX) {
-			new Notice(this.t(ids.length < SUBMAP_MIN ? 'explorer.submap.tooFew' : 'explorer.submap.tooMany', { count: ids.length, min: SUBMAP_MIN, max: SUBMAP_MAX }));
+	private async openSubmapOf(ids: readonly string[], label: string, minimum = SUBMAP_MIN): Promise<void> {
+		if (ids.length < minimum || ids.length > SUBMAP_MAX) {
+			new Notice(this.t(ids.length < minimum ? 'explorer.submap.tooFew' : 'explorer.submap.tooMany', { count: ids.length, min: minimum, max: SUBMAP_MAX }));
 			return;
 		}
+		const original = this.current();
 		const notice = new Notice(this.t('explorer.submap.computing', { count: ids.length }), 0);
 		try {
 			const sub = await this.plugin.analysis.analyseSubset(ids);
+			if (!this.mainEl) return;
+			if (this.current() !== original) {
+				new Notice(this.t('explorer.submapChanged'));
+				return;
+			}
 			if (sub.skipped) {
-				new Notice(this.t('explorer.submap.tooFew', { count: ids.length, min: SUBMAP_MIN, max: SUBMAP_MAX }));
+				new Notice(this.t('explorer.submap.tooFew', { count: ids.length, min: minimum, max: SUBMAP_MAX }));
 				return;
 			}
 			this.stopDrift(false);
@@ -513,7 +683,10 @@ export class ExplorerLeafView extends ItemView {
 		});
 		const fit = bar.createEl('button', { cls: 'clickable-icon', attr: { 'aria-label': this.t('explorer.fit') } });
 		setIcon(fit, 'maximize');
-		fit.addEventListener('click', () => this.explorer?.fitAll());
+		fit.addEventListener('click', () => {
+			if (this.state.mode === '3d') this.space?.fitAll();
+			else this.explorer?.fitAll();
+		});
 
 		const edges = bar.createDiv({ cls: 'semantic-atlas-explorer-edges', attr: { role: 'group', 'aria-label': this.t('explorer.edges') } });
 		for (const kind of EDGE_KINDS) {
@@ -534,6 +707,7 @@ export class ExplorerLeafView extends ItemView {
 			if (this.drift.timer !== null) this.stopDrift();
 			else this.startDrift();
 			this.renderToolbar(true);
+			this.renderNavigation();
 		});
 		const l = drift.createEl('label');
 		l.appendText(`${this.t('explorer.delay')} `);
@@ -557,11 +731,12 @@ export class ExplorerLeafView extends ItemView {
 		const explorer = this.explorer;
 		const result = this.current();
 		if (!explorer) return;
+		const ticket = ++this.ticket;
 		if (!result) {
+			this.ids = [];
 			explorer.setData({ nodes: [], edges: [], legend: { type: 'categories', entries: [] } });
 			return;
 		}
-		const ticket = ++this.ticket;
 		const ids = [...result.notes.keys()];
 		this.ids = ids;
 		const ctx = this.context(result);
@@ -571,7 +746,7 @@ export class ExplorerLeafView extends ItemView {
 		void Promise.all([this.relevance(), three ? Promise.resolve(null) : this.positions(result, ids), three ? this.positions3d(result, ids) : Promise.resolve(null)]).then(([relevance, pos, pos3]) => {
 			if (ticket !== this.ticket) return;
 			const full: VariableContext = relevance ? { ...ctx, relevance } : ctx;
-			const { colours, legend } = this.encode(ids, full);
+			const { colours, legend } = encodeColours(this.state.colourBy, ids, full, this.plugin.t);
 			const size = sizes(sizeValues(this.state.sizeBy, ids, full), ids.length);
 			const index = new Map(ids.map((id, i) => [id, i]));
 			const edges: ExplorerEdge[] = [];
@@ -597,6 +772,8 @@ export class ExplorerLeafView extends ItemView {
 			}
 			if (three) {
 				this.renderSpace(result, ids, colours, size, edges, pos3);
+				this.readyTicket = ticket;
+				this.applyFocus();
 				return;
 			}
 			explorer.setData({
@@ -618,6 +795,7 @@ export class ExplorerLeafView extends ItemView {
 				this.fitNext = false;
 				explorer.fitAll();
 			}
+			this.readyTicket = ticket;
 			this.applyFocus();
 		});
 	}
@@ -625,6 +803,7 @@ export class ExplorerLeafView extends ItemView {
 	// ---- space (3D) ---------------------------------------------------------------------------
 
 	private switchMode(): void {
+		void this.showHoverPreview(null);
 		const three = this.state.mode === '3d';
 		// The simulation restarts in the new number of dimensions.
 		this.stopPhysics();
@@ -672,7 +851,7 @@ export class ExplorerLeafView extends ItemView {
 		if (!this.spaceHost) return;
 		if (!this.space) {
 			const t = this.plugin.t;
-			this.space = new SpaceView(this.spaceHost, {
+			const options: Partial<SpaceOptions> & HoverCallback = {
 				labels: {
 					canvas: t('explorer.spaceCanvas'),
 					noWebgl: t('explorer.noWebgl'),
@@ -683,10 +862,35 @@ export class ExplorerLeafView extends ItemView {
 					this.selected = id;
 					this.renderSide();
 				},
+				onHover: (id) => void this.showHoverPreview(id),
 				onOpen: (id) => {
 					this.openNote(id);
 				},
-			});
+				onViewChange: () => this.spaceNavigation?.updateFor(),
+			};
+			this.space = new SpaceView(this.spaceHost, options);
+			const enhanced: SpaceView & { setEnvironment?: (environment: SpaceEnvironment) => void; setDisplay?: (display: SpaceDisplay) => void } = this.space;
+			if (this.space.supported()) {
+				const environment = enhanced.setEnvironment ? {
+					values: this.state.spaceEnvironment,
+					change: (key: keyof SpaceEnvironment, value: boolean): void => {
+						this.state.spaceEnvironment[key] = value;
+						enhanced.setEnvironment?.(this.state.spaceEnvironment);
+						this.save();
+					},
+				} : undefined;
+				const display = enhanced.setDisplay ? {
+					values: this.state.spaceDisplay,
+					change: (values: SpaceDisplay): void => {
+						this.state.spaceDisplay = values;
+						enhanced.setDisplay?.(values);
+						this.save();
+					},
+				} : undefined;
+				enhanced.setEnvironment?.(this.state.spaceEnvironment);
+				enhanced.setDisplay?.(this.state.spaceDisplay);
+				this.spaceNavigation = new SpaceNavigation(this.spaceHost, this.space, this.plugin.t, environment, display, this.plugin.settings.show3dWidget);
+			}
 		}
 		const index = new Map(ids.map((id, i) => [id, i]));
 		this.space.setData({
@@ -1032,40 +1236,9 @@ export class ExplorerLeafView extends ItemView {
 		}
 	}
 
-	private encode(ids: string[], ctx: VariableContext): { colours: string[]; legend: ExplorerLegend } {
-		const by = this.state.colourBy;
-		const missingLabel = this.t('explorer.missing');
-		if (isCategory(by)) {
-			const raw = categoryValues(by, ids, ctx);
-			const roleLabel = (r: string): string => this.t(`role.${r as 'core' | 'connector' | 'peripheral'}`);
-			const values = by === 'role' ? raw.map((r) => (r ? roleLabel(r) : null)) : raw;
-			const clusterIds = new Map(ctx.result.clusters.map((c) => [c.name, c.id]));
-			const enc = categoricalColours(values, {
-				otherLabel: this.t('explorer.other'),
-				missingLabel,
-				...(by === 'cluster' ? { max: 1000, colourOf: (name: string) => colourOf(clusterIds.get(name) ?? 0) } : {}),
-			});
-			return { colours: enc.colours, legend: { type: 'categories', entries: enc.legend } };
-		}
-		const values = numericValues(by, ids, ctx);
-		const enc = numericColours(values);
-		const fmt = (x: number): string =>
-			Number.isNaN(x) ? '–' : by === 'date' ? new Date(x).toLocaleDateString() : by === 'isolation' || by === 'relevance' ? String(Math.round(x)) : x.toLocaleString(undefined, { maximumFractionDigits: 3 });
-		return {
-			colours: enc.colours,
-			legend: {
-				type: 'scale',
-				colours: SEQUENTIAL,
-				minLabel: fmt(enc.min),
-				maxLabel: fmt(enc.max),
-				...(enc.missing > 0 ? { missing: { label: this.t('explorer.missingCount', { count: enc.missing }), colour: MISSING_COLOUR } } : {}),
-			},
-		};
-	}
-
 	private applyFocus(): void {
 		const id = this.pendingFocus;
-		if (!id || !this.explorer || !this.current()?.notes.has(id) || !this.ids.includes(id)) return;
+		if (!id || this.readyTicket !== this.ticket || !this.explorer || !this.current()?.notes.has(id) || !this.ids.includes(id)) return;
 		this.pendingFocus = null;
 		this.selectNote(id);
 	}
@@ -1078,8 +1251,8 @@ export class ExplorerLeafView extends ItemView {
 		const start = this.selected && result.notes.has(this.selected) ? this.selected : this.ids[Math.floor(Math.random() * this.ids.length)]!;
 		this.drift.path = [{ id: start, similarity: 1 }];
 		this.explorer?.setPath([start]);
-		this.explorer?.follow(start);
-		this.space?.select(start);
+		if (this.state.mode === '3d') this.space?.centerOn(start);
+		else this.explorer?.follow(start);
 		this.selected = start;
 		this.state.panel = 'note';
 		this.renderSide();
@@ -1102,13 +1275,14 @@ export class ExplorerLeafView extends ItemView {
 		const step = driftStep(current, result.knn, visited);
 		if (!step) {
 			this.renderToolbar(true);
+			this.renderNavigation();
 			return;
 		}
 		const id = this.ids[step.next]!;
 		this.drift.path.push({ id, similarity: step.similarity });
 		this.explorer?.setPath(this.drift.path.map((p) => p.id));
-		this.explorer?.follow(id);
-		this.space?.select(id);
+		if (this.state.mode === '3d') this.space?.centerOn(id);
+		else this.explorer?.follow(id);
 		this.selected = id;
 		this.renderSide();
 		this.scheduleDrift();
@@ -1117,6 +1291,7 @@ export class ExplorerLeafView extends ItemView {
 	private stopDrift(rerender = true): void {
 		if (this.drift.timer !== null) window.clearTimeout(this.drift.timer);
 		this.drift.timer = null;
+		this.renderNavigation();
 		if (rerender) this.renderSide();
 	}
 
@@ -1153,6 +1328,7 @@ export class ExplorerLeafView extends ItemView {
 		const body = side.createDiv({ attr: { role: 'tabpanel' } });
 		if (this.state.panel === 'note') this.renderCard(body, result);
 		else if (this.state.panel === 'forces') this.renderForces(body);
+		else if (this.state.panel === 'collection') this.renderCollection(body);
 		else this.renderSuggestions(body, result);
 		if (this.drift.path.length > 0) this.renderDrift(side);
 		side.scrollTop = scroll;
@@ -1169,7 +1345,7 @@ export class ExplorerLeafView extends ItemView {
 		const a = head.createEl('a', { cls: 'internal-link', text: this.label(id), href: '#' });
 		a.addEventListener('click', (e) => {
 			e.preventDefault();
-			this.openNote(id, e.ctrlKey || e.metaKey);
+			this.openNote(id);
 		});
 		const excerpt = this.plugin.analysis.excerpt(id);
 		if (excerpt) el.createEl('p', { cls: 'semantic-atlas-excerpt', text: excerpt });
@@ -1206,6 +1382,94 @@ export class ExplorerLeafView extends ItemView {
 			this.save();
 			this.renderSide();
 		});
+		const inCollection = this.collection.has(id);
+		const collect = el.createEl('button', { text: this.t(inCollection ? 'explorer.collectionRemove' : 'explorer.collectionAdd'), attr: { 'aria-pressed': String(inCollection) } });
+		collect.addEventListener('click', () => {
+			if (inCollection) this.collection.delete(id);
+			else this.collection.add(id);
+			this.renderSide();
+		});
+	}
+
+	private renderCollection(el: HTMLElement): void {
+		el.createEl('p', { cls: 'semantic-atlas-message', text: this.t('explorer.collectionHint', { count: this.collection.size }) });
+		if (this.selected && !this.collection.has(this.selected)) {
+			const add = el.createEl('button', { text: this.t('explorer.collectionAdd') });
+			add.addEventListener('click', () => {
+				if (this.selected) this.collection.add(this.selected);
+				this.renderSide();
+			});
+		}
+		if (this.drift.path.length) {
+			const addPath = el.createEl('button', { text: this.t('explorer.collectionAddPath') });
+			addPath.addEventListener('click', () => {
+				for (const step of this.drift.path) this.collection.add(step.id);
+				this.renderSide();
+			});
+		}
+		const list = el.createEl('ul');
+		for (const id of this.collection) {
+			const row = list.createEl('li');
+			this.noteLink(row, id);
+			const remove = row.createEl('button', { cls: 'clickable-icon', attr: { 'aria-label': this.t('explorer.collectionRemoveNamed', { note: this.label(id) }) } });
+			setIcon(remove, 'x');
+			remove.addEventListener('click', () => { this.collection.delete(id); this.renderSide(); });
+		}
+		const actions = el.createDiv({ cls: 'semantic-atlas-actions' });
+		for (const kind of ['canvas', 'outline'] as const) {
+			const button = actions.createEl('button', { text: this.t(`explorer.collection.${kind}`) });
+			button.disabled = this.collection.size === 0 || this.exporting;
+			button.addEventListener('click', () => void this.exportCollection(kind));
+		}
+	}
+
+	private async exportCollection(kind: 'canvas' | 'outline'): Promise<void> {
+		if (this.exporting || this.collection.size === 0) return;
+		this.exporting = true;
+		this.renderSide();
+		try {
+			const ids = [...this.collection];
+			const files = ids.map((id) => this.app.vault.getFileByPath(id));
+			if (files.some((file) => !(file instanceof TFile))) throw new Error(this.t('explorer.collectionMissing'));
+			const name = kind === 'canvas' ? 'Semantic Atlas selection.canvas' : 'Semantic Atlas outline.md';
+			const folder = this.app.fileManager.getNewFileParent(this.app.workspace.getActiveFile()?.path ?? '', name).path;
+			const ext = kind === 'canvas' ? '.canvas' : '.md';
+			const base = name.slice(0, -ext.length);
+			let path = normalizePath(`${folder}/${name}`);
+			for (let n = 1; await this.app.vault.adapter.exists(path); n++) {
+				path = normalizePath(`${folder}/${base} ${n}${ext}`);
+			}
+			let content: string;
+			if (kind === 'canvas') {
+				const chosen = new Set(ids);
+				const relations = collectRelations(readNotes(this.app).filter((note) => chosen.has(note.path)), linkResolver(this.app));
+				content = selectionCanvas(ids, relations.edges);
+			} else {
+				const entries = await Promise.all(files.map(async (file) => {
+					if (!(file instanceof TFile)) throw new Error(this.t('explorer.collectionMissing'));
+					const raw = await this.app.vault.cachedRead(file);
+					const offset = this.app.metadataCache.getFileCache(file)?.frontmatterPosition?.end.offset ?? 0;
+					const excerpt = cleanMarkdown(raw.slice(offset)).replace(/\s+/g, ' ').trim();
+					return { link: this.app.fileManager.generateMarkdownLink(file, path), excerpt: excerpt.length > 400 ? `${excerpt.slice(0, 399)}…` : excerpt };
+				}));
+				content = selectionOutline(this.t('explorer.outlineTitle'), this.t('explorer.outlineSources'), entries);
+			}
+			if (ids.some((id, i) => this.app.vault.getFileByPath(id) !== files[i])) throw new Error(this.t('explorer.collectionMissing'));
+			if (!this.mainEl) return;
+			const file = await this.app.vault.create(path, content);
+			try {
+				await this.app.workspace.getLeaf('tab').openFile(file);
+			} catch (error) {
+				this.plugin.log.error('open exported selection', error);
+				new Notice(this.t('explorer.collectionOpenError', { path: file.path }));
+			}
+		} catch (error) {
+			this.plugin.log.error('export explorer selection', error);
+			new Notice(this.t('explorer.collectionError', { message: error instanceof Error ? error.message : String(error) }));
+		} finally {
+			this.exporting = false;
+			if (this.mainEl) this.renderSide();
+		}
 	}
 
 	private renderSuggestions(el: HTMLElement, result: AnalysisResult): void {

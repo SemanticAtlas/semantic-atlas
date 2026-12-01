@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { AnalysisResult, NoteAnalysis } from '@semanticatlas/core';
 import { categoryValues, numericValues, sizeValues, sharedWords, type NoteFacts } from '../src/explorer/variables';
+import { relationsEncoding } from '../src/views/relations-encoding';
+import { createTranslator } from '../src/i18n';
 
 const note = (cluster: number, extra: Partial<NoteAnalysis> = {}): NoteAnalysis => ({
 	cluster, stability: 1, role: 'core', participation: 0, withinModuleZ: 0, centrality: 0.5, isolation: 0.1, isolationCentile: 50,
@@ -78,6 +80,28 @@ describe('sizeValues', () => {
 		expect(sizeValues('degree', ids, ctx)).toEqual([3, 1, 0, 2]);
 		expect(sizeValues('centrality', ids, ctx)).toEqual([0.9, 0.5, 0.5, 0.5]);
 		expect(sizeValues('fixed', ids, ctx)).toBeNull();
+	});
+});
+
+describe('link graph encoding', () => {
+	const t = createTranslator('en');
+
+	it('keeps cluster and link-degree defaults, and uses theme colours on request', () => {
+		const clustered = relationsEncoding(ids, 'cluster', 'degree', ctx, t);
+		expect(clustered.styles).toEqual(ids.map((id) => ({ id })));
+		expect(clustered.legend?.type).toBe('categories');
+		expect(relationsEncoding(ids, 'theme', 'degree', ctx, t).styles).toEqual(ids.map((id) => ({ id, colour: null })));
+	});
+
+	it('encodes categories, measures and missing values consistently with the explorer', () => {
+		const encoded = relationsEncoding([...ids, 'unanalysed'], 'folder', 'pagerank', ctx, t);
+		expect(encoded.styles[0]).toMatchObject({ colourLabel: 'Music', size: 1, sizeLabel: '0.4' });
+		expect(encoded.styles[2]).toMatchObject({ colour: '#9a9a9a', colourLabel: 'No value', sizeLabel: '0.1' });
+		expect(encoded.styles[4]).toMatchObject({ colour: '#9a9a9a', colourLabel: 'No value', size: 0.5, sizeLabel: 'No value' });
+		expect(encoded.legend?.type).toBe('categories');
+		const fixed = relationsEncoding(ids, 'date', 'fixed', ctx, t);
+		expect(fixed.styles[2]).toMatchObject({ colour: '#9a9a9a', colourLabel: 'No value', size: 0.5 });
+		expect(fixed.legend?.type).toBe('scale');
 	});
 });
 

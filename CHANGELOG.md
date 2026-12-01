@@ -7,9 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Use core 0.20.0 to enable 3D environment and display controls and note hover previews in the explorer.
+- Clarify optional HyDE network disclosure and current multilingual evaluation limits.
+
 ### Added
 
-- Link graph: optional colours and accessible cluster names from the local semantic analysis, enabled by default; unanalysed notes keep the theme colour. Link, embed and property layers can be shown or hidden independently. Optional semantic-neighbour and suggested-link overlays have configurable limits, accessible table columns and a shortcut to review suggestions in the explorer. Centre, repulsion, link strength and link length can be adjusted or reset to their defaults. Choices are saved with the view. Uses @semanticatlas/core 0.18.0.
+- An option to disable French/English vector centring for other languages without re-embedding notes; shared snapshots use the same setting.
+- A setting to show or hide the 3D navigation widget; its cube has muted pastel faces.
+- Graph and map keyboard navigation: J selects the previous note and K the next by default; both keys are configurable.
+- Link graph: filter by note name or path and hide notes without visible explicit links.
+- Link graph: optionally show and open attachments alongside notes.
+- Link graph: optional custom colour groups matching names or paths; semantic colours remain the default.
+- Link graph: filter and colour groups by `tag:`, including nested and front-matter tags.
+- Semantic search: select results and copy their links as a Markdown list.
+- Explorer: zoom and expand controls in 2D and 3D, with camera following during 3D drift.
+- Explorer: interactive 3D orientation cube with drag-to-orbit, clickable faces, edges and corners, rotation arrows, a compass for graph axes, home view and keyboard navigation.
+- Explorer: use the independent Orbit Gizmo package for 3D navigation.
+- Ribbon: a single menu for all views by default, with optional direct icons.
+- Explorer: keep the original map open when opening a note, with a return action from its editor.
+- Explorer: open an independent local semantic graph around an indexed note and its closest neighbours.
+- Landscape timeline: choose file creation, file modification or any named date property in the view.
+- Semantic search: choose note or passage results, increase the result limit and copy selected sources with excerpts.
+- Related notes: expand a note's Markdown content or find related notes from an editor selection.
+- Editor: choose and insert an unlinked related-note link at the cursor.
+- Explorer: collect selected notes and export them as a Canvas or a source-backed synthesis outline.
+- Bases: rank filtered notes by semantic proximity to a chosen reference note.
+- Search: optional, explicitly confirmed HyDE query expansion using the configured language model and local embeddings.
+- Explorer: an icon in the Obsidian ribbon opens the semantic map.
+- Persistent semantic-search sidebar with expandable passage previews, draggable results, query history and a command to search selected text; the quick-search command remains available.
+- Related notes: pin or hide individual results per source note, restore hidden results, and retain those choices in the plugin settings across note and folder renames.
+- Link graph: configurable note colours and sizes, with a legend and accessible values; cluster colour and link-based size are the defaults. Unanalysed notes keep the theme colour when coloured by cluster. Link, embed and property layers can be shown or hidden independently. Optional semantic-neighbour and suggested-link overlays have configurable limits, accessible table columns and a shortcut to review suggestions in the explorer. Centre, repulsion, link strength and link length can be adjusted or reset to their defaults. Choices are saved with the view. Uses @semanticatlas/core 0.19.0.
+- Link graph and explorer: on mobile, the view scrolls to the complete graph instead of clipping it behind the controls. Avoid restarting the link graph when restoring an unchanged view state, so its initial camera can follow the layout.
+- Link graph: expand it over the Obsidian window, zoom with buttons or a two-finger pinch, and show all notes with one button.
 - Weekly Dependabot updates for npm dependencies and GitHub Actions.
 
 - Phase 0 specification (`docs/SPEC.md`): differences with the current Obsidian documentation, library choices, decisions, budgets, evaluation plan and risks.

@@ -2,8 +2,8 @@
  * Reads the notes and their references from Obsidian's metadata cache. No Markdown is parsed
  * here: links, embeds and front-matter links come from `getFileCache`.
  */
-import type { App } from 'obsidian';
-import type { LinkResolver, SourceNote, SourceReference } from './collect';
+import { getAllTags, type App } from 'obsidian';
+import type { LinkResolver, SourceAttachment, SourceNote, SourceReference } from './collect';
 
 export function readNotes(app: App): SourceNote[] {
 	return app.vault.getMarkdownFiles().map((file) => {
@@ -13,8 +13,14 @@ export function readNotes(app: App): SourceNote[] {
 			...(cache?.embeds ?? []).map((l) => ({ kind: 'embed' as const, link: l.link, original: l.original })),
 			...(cache?.frontmatterLinks ?? []).map((l) => ({ kind: 'property' as const, link: l.link, original: l.original })),
 		];
-		return { path: file.path, title: file.basename, references };
+		return { path: file.path, title: file.basename, references, tags: cache ? (getAllTags(cache) ?? []) : [] };
 	});
+}
+
+export function readAttachments(app: App): SourceAttachment[] {
+	return app.vault.getFiles()
+		.filter((file) => file.extension.toLowerCase() !== 'md')
+		.map((file) => ({ path: file.path, title: file.name }));
 }
 
 export function linkResolver(app: App): LinkResolver {

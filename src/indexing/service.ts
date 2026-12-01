@@ -41,6 +41,7 @@ import { MANIFEST, decodeSnapshot, encodeSnapshot, type SnapshotMeta } from './s
 import { LanguageCentring, detectLanguage, type Lang } from '@semanticatlas/core';
 import type { IndexSettings } from '../settings/schema';
 import { isExcluded, planWork, settingsHash } from './plan';
+import { passageResults } from './passage-results';
 
 export type IndexPhase = 'off' | 'no-model' | 'downloading' | 'loading' | 'indexing' | 'ready' | 'paused' | 'error' | 'snapshot';
 
@@ -413,6 +414,7 @@ export class IndexingService {
 		if (v && this.centring.langOf(id) !== lang) {
 			this.centring.add(id, v, lang);
 			this.centredDirty = true;
+			this.revisionCount++;
 		}
 	}
 
@@ -424,8 +426,8 @@ export class IndexingService {
 		this.centredChunks = new Map();
 		for (const [id, v] of this.raw) {
 			const lang = this.centring.langOf(id);
-			this.noteIndex.set(id, this.centring.centre(v, lang));
-			const cs = (this.chunks.get(id) ?? []).map((c) => this.centring.centre(c.vector, lang));
+			this.noteIndex.set(id, this.centre(v, lang));
+			const cs = (this.chunks.get(id) ?? []).map((c) => this.centre(c.vector, lang));
 			cs.forEach((c, i) => {
 				this.chunkIndex.set(`${id}${CHUNK_SEP}${i}`, c);
 			});
@@ -433,6 +435,17 @@ export class IndexingService {
 		}
 		this.centredDirty = false;
 		this.centredVersion = this.centring.version;
+	}
+
+	private centre(vector: Float32Array, lang: Lang | null): Float32Array {
+		return this.settings().centring ? this.centring.centre(vector, lang) : vector;
+	}
+
+	/** Rebuild derived vectors and analyses without re-embedding stored notes. */
+	centringChanged(): void {
+		this.centredDirty = true;
+		this.revisionCount++;
+		this.set({});
 	}
 
 	private tagsOf(file: TFile): string[] {
@@ -587,7 +600,33 @@ export class IndexingService {
 		this.ensureCentred();
 		const v = this.noteIndex.get(id);
 		if (!v) return [];
-		return this.noteIndex.search(v, k, (other) => other !== id).map((h) => ({ ...h, passage: this.bestPassage(h.id, v) }));
+		return this.relatedFromVector(v, id, k);
+	}
+
+	/** Notes closest to a query vector, excluding its originating note when specified. */
+	relatedFromVector(vector: Float32Array, exclude: string | null, k: number): NoteHit[] {
+		this.ensureCentred();
+		return this.noteIndex.search(vector, k, (other) => other !== exclude).map((h) => ({ ...h, passage: this.bestPassage(h.id, vector) }));
+	}
+
+	/** Similarity and matching passage for an explicitly selected pair of indexed notes. */
+	relatedPair(id: string, target: string): NoteHit | null {
+		const score = this.similarity(id, target);
+		if (score === null) return null;
+		const sourceVector = this.noteIndex.get(id);
+		return sourceVector ? { id: target, score, passage: this.bestPassage(target, sourceVector) } : null;
+	}
+
+	/** Similarity between two indexed notes without loading their passage matches. */
+	similarity(id: string, target: string): number | null {
+		if (id === target) return null;
+		this.ensureCentred();
+		const sourceVector = this.noteIndex.get(id);
+		const targetVector = this.noteIndex.get(target);
+		if (!sourceVector || !targetVector) return null;
+		let score = 0;
+		for (let i = 0; i < sourceVector.length; i++) score += sourceVector[i]! * targetVector[i]!;
+		return score;
 	}
 
 	/** The two most similar passages of two notes, and their similarity. */
@@ -637,7 +676,7 @@ export class IndexingService {
 	/** Embeds a free text (an interest axis, a query). */
 	async embedText(text: string): Promise<Float32Array> {
 		if (!this.client) throw new Error('The semantic index is not ready');
-		return this.centring.centre(await this.client.embedQuery(text), detectLanguage(text));
+		return this.centre(await this.client.embedQuery(text), detectLanguage(text));
 	}
 
 	/** The index store of this vault (for the analysis snapshot), when open. */
@@ -646,19 +685,24 @@ export class IndexingService {
 	}
 
 	/** Hybrid search: passages by meaning and words (BM25), fused by rank. */
-	async search(query: string, k: number): Promise<NoteHit[]> {
+	async search(query: string, k: number, semanticQuery?: string): Promise<NoteHit[]> {
 		if (!query.trim()) return [];
-		if (!this.client) return this.readOnly ? this.searchWithoutModel(query, k) : [];
-		const q = this.centring.centre(await this.client.embedQuery(query), detectLanguage(query));
+		if (!this.client) {
+			if (semanticQuery !== undefined) throw new Error('Semantic query expansion requires a local embedding model');
+			return this.readOnly ? this.searchWithoutModel(query, k) : [];
+		}
+		const embeddingQuery = semanticQuery ?? query;
+		const q = this.centre(await this.client.embedQuery(embeddingQuery), detectLanguage(embeddingQuery));
 		this.ensureCentred();
+		const candidates = Math.max(50, k);
 		const byNote = new Map<string, number>();
-		for (const h of this.chunkIndex.search(q, 200)) {
+		for (const h of this.chunkIndex.search(q, candidates * 4)) {
 			const id = h.id.split(CHUNK_SEP)[0]!;
 			if (!byNote.has(id)) byNote.set(id, h.score);
 		}
-		for (const h of this.noteIndex.search(q, 50)) if (!byNote.has(h.id)) byNote.set(h.id, h.score);
-		const semantic = [...byNote.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id).slice(0, 50);
-		const words = this.textIndex.search(query, 50).map((h) => h.id);
+		for (const h of this.noteIndex.search(q, candidates)) if (!byNote.has(h.id)) byNote.set(h.id, h.score);
+		const semantic = [...byNote.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id).slice(0, candidates);
+		const words = this.textIndex.search(query, candidates).map((h) => h.id);
 		return reciprocalRankFusion([semantic, words])
 			.slice(0, k)
 			.map((h) => ({ id: h.id, score: h.score, passage: this.bestPassage(h.id, q) }));
@@ -669,12 +713,31 @@ export class IndexingService {
 	 * closest in meaning to the best of them, merged by rank.
 	 */
 	private searchWithoutModel(query: string, k: number): NoteHit[] {
-		const words = this.textIndex.search(query, 50).map((h) => h.id);
+		const words = this.textIndex.search(query, Math.max(50, k)).map((h) => h.id);
 		const near: string[] = [];
 		for (const id of words.slice(0, 5)) for (const h of this.related(id, 10)) near.push(h.id);
 		return reciprocalRankFusion([words, near])
 			.slice(0, k)
 			.map((h) => ({ id: h.id, score: h.score, passage: null }));
+	}
+
+	/** Passage search requires the local model and passage vectors, absent from shared snapshots. */
+	canSearchPassages(): boolean {
+		if (!this.client) return false;
+		for (const chunks of this.chunks.values()) if (chunks.length > 0) return true;
+		return false;
+	}
+
+	canEmbedQueries(): boolean {
+		return this.isReady() && this.client !== null;
+	}
+
+	async searchPassages(query: string, k: number, semanticQuery = query): Promise<NoteHit[]> {
+		if (!query.trim()) return [];
+		if (!this.client) throw new Error('Passage search requires a local embedding model');
+		const q = this.centre(await this.client.embedQuery(semanticQuery), detectLanguage(semanticQuery));
+		this.ensureCentred();
+		return passageResults(this.chunkIndex.search(q, k), this.chunks);
 	}
 
 	// ---- snapshot shared with other devices -----------------------------------------------
@@ -728,6 +791,7 @@ export class IndexingService {
 			this.textIndex.set(file.path, file.basename, text);
 			this.setLang(file.path, file.basename, text);
 		}
+		if (!this.stopped && this.readOnly) this.set({});
 	}
 
 	/** Writes the snapshot a minute after the index last changed, when sharing is on. */

@@ -3,6 +3,23 @@ import fc from 'fast-check';
 import { DEFAULT_SETTINGS, SETTINGS_VERSION, migrateSettings } from '../src/settings/schema';
 
 describe('migrateSettings', () => {
+	it('preserves the existing French/English centring by default and accepts its opt-out', () => {
+		const { centring: _centring, ...olderIndex } = DEFAULT_SETTINGS.index;
+		const migrated = migrateSettings({ ...DEFAULT_SETTINGS, version: 8, index: olderIndex });
+		expect(migrated.settings.index.centring).toBe(true);
+		expect(migrated.changed).toBe(true);
+		expect(migrateSettings({ ...DEFAULT_SETTINGS, index: { ...DEFAULT_SETTINGS.index, centring: false } }).settings.index.centring).toBe(false);
+		expect(migrateSettings({ ...DEFAULT_SETTINGS, index: { ...DEFAULT_SETTINGS.index, centring: 'no' } }).settings.index.centring).toBe(true);
+	});
+	it('migrates cube visibility enabled, preserves choices, and repairs invalid values', () => {
+		const { show3dWidget: _show3dWidget, ...older } = DEFAULT_SETTINGS;
+		expect(migrateSettings({ ...older, version: 7 }).settings.show3dWidget).toBe(true);
+		const disabled = migrateSettings({ ...DEFAULT_SETTINGS, show3dWidget: false });
+		expect(disabled.settings.show3dWidget).toBe(false);
+		expect(disabled.changed).toBe(false);
+		expect(migrateSettings({ ...DEFAULT_SETTINGS, show3dWidget: 'no' }).settings.show3dWidget).toBe(true);
+	});
+
 	it('returns the defaults when nothing was saved yet', () => {
 		for (const raw of [null, undefined]) {
 			const result = migrateSettings(raw);
@@ -10,6 +27,25 @@ describe('migrateSettings', () => {
 			expect(result.readOnly).toBe(false);
 			expect(result.changed).toBe(true);
 		}
+	});
+
+	describe('settings version 6 (ribbon)', () => {
+		it('migrates older settings with a single menu and preserves existing preferences', () => {
+			const { ribbon: _ribbon, ...older } = DEFAULT_SETTINGS;
+			const result = migrateSettings({ ...older, version: 5, graphKeys: { previous: 'b', next: 'c' } });
+			expect(result.settings.ribbon).toEqual({ menu: true, explorer: false, localExplorer: false, graph: false, localGraph: false, landscape: false, search: false, related: false });
+			expect(result.settings.graphKeys).toEqual({ previous: 'b', next: 'c' });
+		});
+
+		it('restores valid icon visibility and repairs invalid values', () => {
+			const result = migrateSettings({ ...DEFAULT_SETTINGS, ribbon: { menu: false, graph: true, search: 'yes' } });
+			expect(result.settings.ribbon).toEqual({ menu: false, explorer: false, localExplorer: false, graph: true, localGraph: false, landscape: false, search: false, related: false });
+		});
+
+		it('keeps version 6 ribbon choices while adding the local semantic shortcut', () => {
+			const result = migrateSettings({ ...DEFAULT_SETTINGS, version: 6, ribbon: { menu: false, graph: true } });
+			expect(result.settings.ribbon).toMatchObject({ menu: false, graph: true, localExplorer: false });
+		});
 	});
 
 	it('keeps valid current-version settings unchanged', () => {
@@ -86,6 +122,30 @@ describe('settings version 3 (analysis, axes, names)', () => {
 		expect(settings.version).toBe(SETTINGS_VERSION);
 		expect(settings.index.titleWeight).toBe(0.4);
 		expect(settings.analysis).toEqual(DEFAULT_SETTINGS.analysis);
+	});
+
+	describe('settings version 4 (related note preferences)', () => {
+		it('migrates existing settings and retains valid per-note preferences', () => {
+			const { settings } = migrateSettings({ version: 3, index: DEFAULT_SETTINGS.index, analysis: DEFAULT_SETTINGS.analysis, llm: DEFAULT_SETTINGS.llm });
+			expect(settings.version).toBe(SETTINGS_VERSION);
+			expect(settings.relatedPreferences).toEqual([]);
+			const stored = { ...settings, relatedPreferences: [
+				{ source: 'a.md', target: 'b.md', kind: 'pinned' },
+				{ source: 'a.md', target: 'c.md', kind: 'hidden' },
+				{ source: 'a.md', target: 'd.md', kind: 'bad' },
+			] };
+			expect(migrateSettings(stored).settings.relatedPreferences).toEqual(stored.relatedPreferences.slice(0, 2));
+		});
+
+		describe('settings version 5 (graph navigation)', () => {
+			it('migrates existing settings without losing related preferences', () => {
+				const { graphKeys: _graphKeys, ...older } = DEFAULT_SETTINGS;
+				const preferences = [{ source: 'a.md', target: 'b.md', kind: 'pinned' }];
+				const result = migrateSettings({ ...older, version: 4, relatedPreferences: preferences });
+				expect(result.settings.graphKeys).toEqual({ previous: 'j', next: 'k' });
+				expect(result.settings.relatedPreferences).toEqual(preferences);
+			});
+		});
 	});
 
 	it('keeps valid axes and names given by hand, drops malformed entries', () => {

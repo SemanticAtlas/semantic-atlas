@@ -6,9 +6,10 @@ This page describes the code as it is. The target architecture is in [SPEC.md, s
 
 | Repository | Role |
 |---|---|
-| [semantic-atlas](https://github.com/SemanticAtlas/semantic-atlas) | This Obsidian plugin |
+| [semantic-atlas-obsidian](https://github.com/SemanticAtlas/semantic-atlas-obsidian) | This Obsidian plugin |
 | [semantic-atlas-core](https://github.com/SemanticAtlas/semantic-atlas-core) | Obsidian-independent core (graph model, search, embeddings, analysis, layouts, physics, rendering) |
 | [semantic-atlas-pwo](https://github.com/SemanticAtlas/semantic-atlas-pwo) | Component for progressive-web-office |
+| [semantic-atlas-web](https://github.com/SemanticAtlas/semantic-atlas-web) | Future shared web components (repository currently empty) |
 | [semanticatlas.github.io](https://github.com/SemanticAtlas/semanticatlas.github.io) | Website and documentation |
 | [.github](https://github.com/SemanticAtlas/.github) | Organization profile and shared community files |
 

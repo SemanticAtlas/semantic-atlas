@@ -1,7 +1,7 @@
 // Generates llms.txt (index) and llms-full.txt (full text) from README.md and docs/*.md.
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 
-const REPO = 'https://github.com/SemanticAtlas/semantic-atlas/blob/main';
+const REPO = 'https://github.com/SemanticAtlas/semantic-atlas-obsidian/blob/main';
 const docs = readdirSync('docs')
 	.filter((f) => f.endsWith('.md'))
 	.sort()

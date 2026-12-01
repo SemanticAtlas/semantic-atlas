@@ -1,9 +1,8 @@
 /**
  * Optional language model, off by default: an OpenAI-compatible endpoint or a local Ollama. Only
- * used when the user asks (naming the clusters), after a confirmation that shows what is sent.
+ * used when the user asks, after a confirmation that shows what is sent.
  * Pure helpers here; the request itself goes through Obsidian's requestUrl in the caller.
  */
-import type { NamingPrompt } from '@semanticatlas/core';
 import type { LlmSettings } from '../settings/schema';
 
 export interface HttpRequest {
@@ -15,7 +14,7 @@ export interface HttpRequest {
 
 const join = (base: string, path: string): string => `${base.replace(/\/+$/, '')}/${path}`;
 
-export function llmRequest(settings: LlmSettings, key: string | null, prompt: NamingPrompt): HttpRequest {
+export function llmRequest(settings: LlmSettings, key: string | null, prompt: { system: string; user: string }): HttpRequest {
 	if (settings.provider === 'off') throw new Error('No language model is configured');
 	if (!settings.baseUrl.trim() || !settings.model.trim()) throw new Error('The address and the model of the language model are needed');
 	const messages = [

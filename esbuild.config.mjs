@@ -7,7 +7,7 @@ import { gzipSync } from 'node:zlib';
 // The release main.js must be byte-for-byte reproducible: the community directory
 // rebuilds it from source and compares. No timestamps, no environment-dependent paths.
 const banner = `/*
-Semantic Atlas - bundled file, see the source at https://github.com/SemanticAtlas/semantic-atlas
+Semantic Atlas - bundled file, see the source at https://github.com/SemanticAtlas/semantic-atlas-obsidian
 */
 `;
 

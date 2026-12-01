@@ -1,8 +1,12 @@
 # Explorer
 
-The explorer shows every analysed note on a map, placed by meaning, with the variables and links you choose. It needs the [semantic index](SEMANTIC-INDEX.md) and an analysis (see [the landscape](LANDSCAPE.md)). Nothing leaves your device; a note is changed only when you press **Link** on a suggestion.
+The explorer shows every analysed note on a map, placed by meaning, with the variables and links you choose. It needs the [semantic index](SEMANTIC-INDEX.md) and an analysis (see [the landscape](LANDSCAPE.md)). Nothing leaves your device. Writing a link or creating an export requires an explicit action.
 
-Run **Open the explorer**, or **Open in the explorer, centred on this note** from a note.
+Click the Semantic Atlas icon in the Obsidian ribbon and choose **Open the explorer**, run that command, or use **Open in the explorer, centred on this note** from a note. In plugin settings, **Ribbon icons** lets you hide the menu or add separate icons for each view.
+
+Opening a note from the explorer keeps that explorer open in its own tab. From the note, use **Return to the semantic explorer** in the editor menu or command palette to return to the same view. The return link lasts while that explorer remains open.
+
+From an indexed open note, choose **Open local semantic graph** in the editor menu, ribbon menu or command palette. It creates a separate sub-map of the note and up to 19 of its closest analysed notes, with its own clusters and layout. It is a snapshot, not a view that automatically follows later notes. It needs at least 10 available notes; the breadcrumb returns to the complete map. **Open local link graph** is separate and follows explicit links around the active note.
 
 ## Layouts
 
@@ -19,7 +23,11 @@ Changing the layout moves the notes smoothly (instantly with reduced motion). Un
 **View: Space (3D)** shows the notes in three dimensions (t-SNE, UMAP or PaCMAP computed in 3D), with the same colours, sizes, links, cluster names (facing you, fainter when far), card, sub-maps and drift.
 
 - Drag to turn around, Shift-drag (or right-drag) to move, wheel to zoom.
-- On the keyboard (click the space first): arrows turn; W and S fly forward and back, A and D left and right, Q and E down and up; + and − zoom; 0 shows everything; N and P select the next and previous note; Enter opens it.
+- The orientation cube follows the camera. Drag it to orbit, or click a face, edge or corner to look from that direction without changing the target or distance. Curved arrows turn by 45 degrees; the compass points N, E, S and W select the graph's axes (they are not geographic directions). The home button fits the graph and restores its initial orientation. Focus the cube and use the arrow keys or Home for the same actions.
+- The navigation widget is provided by [Orbit Gizmo](https://github.com/SemanticAtlas/orbit-gizmo), bundled with the plugin at a pinned revision. **Show 3D navigation widget** in plugin settings hides or shows it immediately in all open explorers; it is enabled by default.
+- The 3D controls can show a ground grid and stars, switch between perspective and orthographic projection, and adjust lighting, appearance and exposure. These settings are kept with the explorer view.
+- Use the graph's zoom and expand buttons for an immersive view. Escape or the restore button exits it; the drift button remains available while expanded.
+- On the keyboard (click the space first): arrows turn; W and S fly forward and back, A and D left and right, Q and E down and up; + and − zoom; 0 shows everything; J and K select the previous and next note; Enter opens it. The selection keys are configurable in the plugin settings.
 - **Free physics** works in 3D too, with the same forces panel (anchored to the projection in three dimensions). Notes cannot be dragged in 3D: dragging turns the view.
 - It needs WebGL 2; without it, a message suggests the map in 2D.
 
@@ -48,12 +56,18 @@ Measured in the engine's tests (specification, section 8.4): kinetic energy decr
 - **Size by**: links, page rank, centrality in its cluster, recent activity, or the same size.
 - **Legend**: hover an entry to highlight its notes; select it to show them alone.
 - **Links shown**: links, embeds, properties and suggested links (dashed), each on or off. With many links, only those of the hovered or selected note are drawn.
-- **Navigation**: drag to move, wheel or pinch to zoom, **Show everything** to fit the map. Click a note to select it, double-click to open it. With the keyboard, on the map: arrows move, + and − zoom, 0 shows everything, N and P select the next and previous note (announced), Enter opens it, Escape clears the selection.
+- **Navigation**: drag to move, wheel or the zoom buttons to zoom, **Show everything** to fit the map, and **Expand graph** to fill the Obsidian window. Escape or the restore button exits the expanded view. Click a note to select it, double-click to open it. With the keyboard, on the map: arrows move, + and − zoom, 0 shows everything, J and K select the previous and next note (announced), Enter opens it, Escape clears the selection.
 - The display choices are saved with the view.
 
 ## Card of the selected note
 
 The start of its text, its cluster, role and isolation, its closest notes with their similarity, and its links in and out. Click a name to select it on the map; Ctrl or Cmd-click to open it.
+
+## Export a selection
+
+Select nodes one by one and use **Add selected note** on their cards or in the **Selection** panel. You can also add the drift path. Remove notes individually; the selection remains in this explorer until it closes.
+
+**Create canvas** creates a new Canvas containing file nodes on a grid and directed, existing links between the chosen notes. It does not preserve the current graph positions, semantic-neighbour edges or suggested links. **Create synthesis outline** creates a new Markdown note with source links and short excerpts, not an AI-generated synthesis. Excerpts are the cleaned beginning of each note, excluding front matter. Both are created in the configured new-file folder, with a unique name, without overwriting existing files.
 
 ## Suggested links
 
@@ -70,7 +84,7 @@ Your decisions are saved in the plugin's settings (they follow renamed notes) an
 
 ## Drift
 
-**Drift** walks from the selected note (or a random one) to the most similar note not visited yet, one step every 0.1 to 10 seconds (**Step**); the map follows. The path is listed with the similarity of each step and can be copied as a list of links.
+**Drift** walks from the selected note (or a random one) to the most similar note not visited yet, one step every 0.1 to 10 seconds (**Step**); the camera follows smoothly in 2D and 3D (unless reduced motion is enabled). The path is listed with the similarity of each step and can be copied as a list of links.
 
 ## Sub-maps
 
@@ -78,4 +92,4 @@ Your decisions are saved in the plugin's settings (they follow renamed notes) an
 
 ## Not yet
 
-Bringing small isolated groups closer and spreading overlapping notes (post-processing of the projections), and WebGL for the 2D map above 2,000 notes come later.
+Two-finger pinch zoom in the explorer, bringing small isolated groups closer and spreading overlapping notes (post-processing of the projections), and WebGL for the 2D map above 2,000 notes come later.

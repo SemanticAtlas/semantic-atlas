@@ -1,6 +1,6 @@
 # Semantic index
 
-The semantic index finds notes by their meaning, in French and English alike. It runs on your device with a local embedding model: your notes never leave it.
+The semantic index finds notes by their meaning. Its embedding models are multilingual, but our quality measurements so far cover French and English; other languages and mixed-language vaults need evaluation. Language detection and stop words are currently limited to French and English, so the model's language coverage does not guarantee equivalent search quality. The embedding model runs on your device. Optional HyDE search sends the query to a language-model endpoint only after an explicit confirmation; a query can itself contain selected note text.
 
 ## Set it up
 
@@ -25,6 +25,8 @@ Qwen3 gives better maps and search across languages: on the S2 test set, with pe
 
 Qwen3's files are the official ones, downloaded from [Hugging Face](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF) at a fixed commit (`370f27d7` for the GGUF Q8_0 weights, `97b0c614` for the tokenizer and configuration), which redirects to its CDN (`*.cdn.hf.co`); each file's SHA-256 is checked, as for granite. **Import files…** accepts the same three files: the Q8_0 weights, tokenizer and configuration, recognised by their hashes.
 
+The plugin does not yet accept arbitrary Hugging Face models. The shared core supports supplying compatible safetensors and their configuration, but this is not yet integrated into the plugin's model selector.
+
 On a phone or tablet, Qwen3 is not offered and granite is used. A snapshot of the index shared by a computer keeps the model it was made with: the phone reads it whatever its own setting.
 
 ## Threads
@@ -36,7 +38,11 @@ On computers, the notes are embedded on several processor cores (setting **Index
 | Command | What it does |
 |---|---|
 | **Open related notes** | Sidebar view: the notes closest in meaning to the active note, with the passage that makes them close. |
+| **Find notes related to the selection** | Compare notes with the selected editor text rather than the whole active note. |
+| **Insert a related-note link** | Choose an unlinked related note and insert its link at the editor cursor. |
 | **Search by meaning** | Search all notes by meaning and words together. Results show the best passage. |
+| **Open semantic search** | Open a persistent sidebar with expandable passage previews and query history. |
+| **Search selection by meaning** | Search the text selected in the editor in that sidebar. |
 | **Open a random close note** | Opens one of the 10 notes closest to the active note. |
 | **Pause indexing** / **Resume indexing** | Stops or restarts the background work. |
 | **Clear all data of the plugin** | Deletes this vault's index, and optionally the model, from this device. |
@@ -45,8 +51,28 @@ In **Related notes**:
 
 - drag a title into the editor to insert a link, in your link format;
 - **Hide notes already linked** leaves out the notes linked from or to the active note;
+- pin a result to keep it at the top, or hide it; **Show hidden** restores hidden results for the current note. These choices belong to the pair of notes and are saved in the plugin settings. Pinned results stay visible even when the linked-note filter is enabled;
+- expand **Show note content** to read the full Markdown source without opening it;
 - the copy button copies the list as links;
 - the pause button stops following the active note.
+
+To start from a passage, select text in an editor and run **Find notes related to the selection**. The view pauses on that text and uses the local model; resume following notes to return to whole-note recommendations. Pin and hide preferences apply to whole notes, not temporary text selections.
+
+In an indexed note, **Insert a related-note link** offers up to 30 semantically close notes that are not already linked in either direction. Filter the list by path and choose one to insert its link at the cursor. This is an explicit command, not automatic inline completion; if text is selected, the link is inserted after it rather than replacing it.
+
+In **Semantic search**, results update as you type. Choose **Notes** for hybrid semantic and keyword ranking or **Passages** for individual passages ranked by semantic similarity; several passages may come from one note. Choose up to 20, 50 or 100 results. Passage search requires the local model and passage vectors: shared snapshots contain note vectors only. Expand a result to inspect its matching passage, click its title to open the note, or drag the title into the editor as a link. Press Enter to add a query to the history; the previous and next buttons navigate it and preserve an unfinished query. The query, mode, limit and up to 30 remembered searches are saved in the Obsidian workspace layout. The existing **Search by meaning** command remains available as a quick search.
+
+Select results with their checkboxes and choose **Copy selected links** to copy a Markdown list in result order. **Copy selected sources with excerpts** instead copies the links and matching passages, truncated to 4,000 characters each. If no passage is available it copies the first 4,000 characters of the note's Markdown, including any front matter. Nothing is sent to an AI automatically. Check the contents before pasting them elsewhere. The selection is cleared when the query or result mode changes or the view closes.
+
+### HyDE
+
+In the persistent search view, **Use HyDE** asks the configured optional language model for a hypothetical passage and embeds it locally to find semantically similar notes or passages. Note search still combines that semantic ranking with keyword ranking of the original query. The hypothetical text is displayed as such and is not a source or evidence.
+
+The confirmation shows the endpoint, model, instruction and exact query before sending; no other vault content is included. The endpoint may be remote, and the query may itself contain sensitive text. The generated passage is temporary, can be removed with **Return to ordinary search**, and is not saved with the view. A local embedding model is required: a shared snapshot alone cannot run HyDE. Nothing is sent until you confirm, and changing a query prevents an outstanding response from being applied.
+
+### Bases
+
+Enable Obsidian's **Bases** core plugin, open a Base, add a **Semantic proximity** view and choose a reference note in its view options. It ranks the Base's returned notes by similarity to that reference and shows their configured properties. Bases filters and limits apply **before** semantic ranking; unindexed notes and the reference note itself are omitted. The view ranks the returned rows rather than preserving Bases grouping or its original order. If Bases was enabled after Semantic Atlas loaded, reload the extension.
 
 The score is the cosine similarity between notes. It ranks the results of one note, but it has no absolute meaning and is not comparable from one note to another.
 
@@ -56,7 +82,7 @@ The score is the cosine similarity between notes. It ranks the results of one no
 - **Passages**: the text is cut at headings into passages of up to 256 tokens, with an overlap of 32. Each passage carries its heading path.
 - **Note vector**: the passages and the title (with aliases) are embedded by the model in a background worker. A note's vector is 20 % title and 80 % the mean of its passages, weighted by length.
 - **Incremental**: notes are re-indexed when their content changes (content hash, two seconds after the last change), renamed or deleted. The active note goes first, then the most recently modified.
-- **Languages**: multilingual models put notes of one language closer together whatever their topic. Each note's language (French or English) is guessed from its common words, and vectors are centred on the mean of the notes of their language before related notes, search, the landscape and the explorer; queries and axes too. The stored vectors are unchanged, so nothing is indexed again. Measured on the 479 Wikipedia notes of the test vault: topic purity of the 10 closest notes 0.663 → 0.687, notes in the other language among them 46 % → 52 %.
+- **Languages**: multilingual models put notes of one language closer together whatever their topic. By default, each note's language (French or English) is guessed from its common words, and vectors are centred on the mean of the notes of their language before related notes, search, the landscape and the explorer; queries and axes too. This heuristic may misclassify other languages: turn off **French and English centring** to use raw vectors instead. It applies to shared snapshots too; the stored vectors are unchanged and no notes are embedded again. Keyword search still uses French and English stop words. Measured on the 479 French/English Wikipedia notes of the test vault: topic purity of the 10 closest notes 0.663 → 0.687, notes in the other language among them 46 % → 52 %.
 - **Search**: passages by meaning and words (BM25, accents folded, French and English stop words), merged by rank (reciprocal rank fusion).
 - **Storage**: vectors are kept in IndexedDB on this device. They are not in your vault and not synced. Changing the passage length, the title weight or the code-block option rebuilds the index.
 
@@ -70,8 +96,8 @@ The score is the cosine similarity between notes. It ranks the results of one no
 
 - Indexing a large vault takes time: about 3 notes per second with granite on a computer, so 20,000 notes take about 2 hours; Qwen3 is about 10 times slower. It runs in the background and can be paused.
 - **Mobile**: indexing is off by default (memory and battery). Sharing a desktop index is optional; see below.
-- **Related notes view**: pinning or hiding a result is not available yet.
 - **Search**: no stemming yet.
+- **Search sidebar**: on a shared index without the model, separately ranked passages and passage previews are unavailable.
 
 ## Phones and tablets
 

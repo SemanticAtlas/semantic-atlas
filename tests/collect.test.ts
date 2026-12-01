@@ -102,6 +102,21 @@ describe('collectRelations', () => {
 		expect(data.attachmentLinks).toBe(1);
 	});
 
+	it('includes requested attachments and their resolved links, including unlinked files', () => {
+		const withAttachments = collectRelations(notes, resolve, [
+			{ path: 'img/photo.png', title: 'photo.png' },
+			{ path: 'img/unused.pdf', title: 'unused.pdf' },
+		]);
+		expect(withAttachments.nodes.slice(-2)).toEqual([
+			{ id: 'img/photo.png', label: 'photo.png' },
+			{ id: 'img/unused.pdf', label: 'unused.pdf' },
+		]);
+		expect(withAttachments.edges.find((edge) => edge.to === 'img/photo.png')).toEqual({
+			from: 'Alpha.md', to: 'img/photo.png', kind: 'embed', syntax: 'wiki', count: 1,
+		});
+		expect(withAttachments.edges.filter((edge) => edge.kind === 'unresolved')).toEqual(data.edges.filter((edge) => edge.kind === 'unresolved'));
+	});
+
 	it('is deterministic: edges sorted by source, target, kind and syntax', () => {
 		const again = collectRelations([...notes].reverse(), resolve);
 		expect(again.edges).toEqual(data.edges);

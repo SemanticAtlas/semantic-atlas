@@ -4,16 +4,16 @@
 
 Map your Obsidian vault by meaning, not only by links:
 
-- explore global and local link graphs, with notes coloured by semantic cluster;
+- explore global and local link graphs, with configurable note colours and sizes;
 - discover clusters, their central notes and bridges, compare them with folders and tags, and follow themes over time;
 - navigate 2D and 3D semantic maps, with configurable projections, colours, sizes, links and force simulation;
-- find related notes, search by meaning, review suggested links and explore sub-maps or a path through nearby notes;
+- find related notes, search by meaning in a quick search or persistent sidebar, review suggested links and explore sub-maps or a path through nearby notes;
 - compare notes and clusters with interest axes you define, and inspect the quality of the analysis.
 
-Everything is computed on your device. By default, no data leaves it.
+Notes are processed on your device by default. Optional language-model requests may send the information shown in their confirmation to your chosen endpoint.
 
 > **Status: early development.** Available today:
-> - the [link graph](docs/LINK-GRAPH.md), global or local, with optional semantic cluster colours and notes not created yet;
+> - the [link graph](docs/LINK-GRAPH.md), global or local, with configurable colours and sizes and notes not created yet;
 > - the [semantic index](docs/SEMANTIC-INDEX.md): related notes, search by meaning, random close note;
 > - the [landscape](docs/LANDSCAPE.md): map of the themes, clusters you can rename, themes over time, interest axes, structure and the quality of the analysis;
 > - the [explorer](docs/EXPLORER.md): 2D and 3D projections, free physics, sub-maps, suggested links and drift.
@@ -22,7 +22,7 @@ Everything is computed on your device. By default, no data leaves it.
 
 ## Explore the atlas
 
-The link graph shows explicit links, coloured by semantic cluster when an analysis is available. Choose the visible link layers, add semantic-neighbour and suggested-link overlays, and adjust the layout forces.
+The link graph shows explicit links, coloured by semantic cluster when an analysis is available. Choose note colours and sizes and visible link layers, add semantic-neighbour and suggested-link overlays, and adjust the layout forces.
 
 ![Link graph coloured by semantic cluster in a demonstration vault](docs/screenshots/desktop/link-graph.png)
 
@@ -31,6 +31,8 @@ The explorer maps notes by meaning, with adjustable forces, cluster cohesion and
 ![Semantic map with cluster colours and force controls](docs/screenshots/desktop/physics.png)
 
 Explore [2D projections](docs/screenshots/desktop/explorer.png), [3D space](docs/screenshots/desktop/space-3d.png) and [cluster cards](docs/screenshots/desktop/clusters.png). These screenshots use a synthetic demonstration vault.
+
+On mobile, see the [link graph](docs/screenshots/mobile/graph.png), [explorer](docs/screenshots/mobile/explorer.png) and [landscape](docs/screenshots/mobile/landscape.png) from the same demonstration vault.
 
 ## Installation
 
@@ -42,9 +44,9 @@ Run **Set up the semantic index** to choose whether to download or import the mo
 
 | Capability | Use |
 |---|---|
-| Network | Model files are downloaded only after confirmation: granite from `github.com` (release `granite-r2-q8_0-v1` of SemanticAtlas/semantic-atlas-models), redirected to `release-assets.githubusercontent.com`; optional Qwen3 (computers only) from `huggingface.co`, redirected to its CDN. The dialog shows the source, size and license; versions are fixed and SHA-256 is checked. You can import the files instead. No notes are sent for model download. An **optional language model**, off by default, sends up to 25 central note titles per cluster, axis names and existing cluster names to your configured endpoint only after you request naming and confirm the displayed information. No note content is sent. |
+| Network | Model files are downloaded only after confirmation: granite from `github.com` (release `granite-r2-q8_0-v1` of SemanticAtlas/semantic-atlas-models), redirected to `release-assets.githubusercontent.com`; optional Qwen3 (computers only) from `huggingface.co`, redirected to its CDN. The dialog shows the source, size and license; versions are fixed and SHA-256 is checked. You can import the files instead. No notes are sent for model download. An **optional language model**, off by default, sends up to 25 central note titles per cluster, axis names and existing cluster names to your configured endpoint only after you request naming and confirm the displayed information. Experimental HyDE sends the confirmed query, which may contain selected note text, to that endpoint. |
 | File system and storage | Reads notes through Obsidian and saves plugin settings in `data.json`. Models, index and analysis are stored in IndexedDB on this device. Opening an unresolved note in the link graph creates it; **Link** on a suggestion adds a link at the end of a note. Optional index sharing writes JSON files in a visible vault folder (**Semantic Atlas** by default) and removes obsolete index shards there. These files contain note paths, content hashes and vectors, not note text; they are subject to your vault's sync. |
-| Clipboard | Writes a list of links only when you choose to copy in Related notes or the explorer's drift. Never reads the clipboard. |
+| Clipboard | Writes links or explicitly selected sources and excerpts when you choose to copy them. Never reads the clipboard. |
 | Other capabilities | WebAssembly and Web Workers bundled in `main.js`, IndexedDB, Canvas 2D and WebGL 2 for the 3D view. The optional language model can use a key stored in Obsidian's secret storage. |
 
 ## Credits
@@ -89,9 +91,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Use core 0.20.0 to enable 3D environment and display controls and note hover previews in the explorer.
+- Clarify optional HyDE network disclosure and current multilingual evaluation limits.
+
 ### Added
 
-- Link graph: optional colours and accessible cluster names from the local semantic analysis, enabled by default; unanalysed notes keep the theme colour. Link, embed and property layers can be shown or hidden independently. Optional semantic-neighbour and suggested-link overlays have configurable limits, accessible table columns and a shortcut to review suggestions in the explorer. Centre, repulsion, link strength and link length can be adjusted or reset to their defaults. Choices are saved with the view. Uses @semanticatlas/core 0.18.0.
+- An option to disable French/English vector centring for other languages without re-embedding notes; shared snapshots use the same setting.
+- A setting to show or hide the 3D navigation widget; its cube has muted pastel faces.
+- Graph and map keyboard navigation: J selects the previous note and K the next by default; both keys are configurable.
+- Link graph: filter by note name or path and hide notes without visible explicit links.
+- Link graph: optionally show and open attachments alongside notes.
+- Link graph: optional custom colour groups matching names or paths; semantic colours remain the default.
+- Link graph: filter and colour groups by `tag:`, including nested and front-matter tags.
+- Semantic search: select results and copy their links as a Markdown list.
+- Explorer: zoom and expand controls in 2D and 3D, with camera following during 3D drift.
+- Explorer: interactive 3D orientation cube with drag-to-orbit, clickable faces, edges and corners, rotation arrows, a compass for graph axes, home view and keyboard navigation.
+- Explorer: use the independent Orbit Gizmo package for 3D navigation.
+- Ribbon: a single menu for all views by default, with optional direct icons.
+- Explorer: keep the original map open when opening a note, with a return action from its editor.
+- Explorer: open an independent local semantic graph around an indexed note and its closest neighbours.
+- Landscape timeline: choose file creation, file modification or any named date property in the view.
+- Semantic search: choose note or passage results, increase the result limit and copy selected sources with excerpts.
+- Related notes: expand a note's Markdown content or find related notes from an editor selection.
+- Editor: choose and insert an unlinked related-note link at the cursor.
+- Explorer: collect selected notes and export them as a Canvas or a source-backed synthesis outline.
+- Bases: rank filtered notes by semantic proximity to a chosen reference note.
+- Search: optional, explicitly confirmed HyDE query expansion using the configured language model and local embeddings.
+- Explorer: an icon in the Obsidian ribbon opens the semantic map.
+- Persistent semantic-search sidebar with expandable passage previews, draggable results, query history and a command to search selected text; the quick-search command remains available.
+- Related notes: pin or hide individual results per source note, restore hidden results, and retain those choices in the plugin settings across note and folder renames.
+- Link graph: configurable note colours and sizes, with a legend and accessible values; cluster colour and link-based size are the defaults. Unanalysed notes keep the theme colour when coloured by cluster. Link, embed and property layers can be shown or hidden independently. Optional semantic-neighbour and suggested-link overlays have configurable limits, accessible table columns and a shortcut to review suggestions in the explorer. Centre, repulsion, link strength and link length can be adjusted or reset to their defaults. Choices are saved with the view. Uses @semanticatlas/core 0.19.0.
+- Link graph and explorer: on mobile, the view scrolls to the complete graph instead of clipping it behind the controls. Avoid restarting the link graph when restoring an unchanged view state, so its initial camera can follow the layout.
+- Link graph: expand it over the Obsidian window, zoom with buttons or a two-finger pinch, and show all notes with one button.
 - Weekly Dependabot updates for npm dependencies and GitHub Actions.
 
 - Phase 0 specification (`docs/SPEC.md`): differences with the current Obsidian documentation, library choices, decisions, budgets, evaluation plan and risks.
@@ -130,9 +163,10 @@ This page describes the code as it is. The target architecture is in [SPEC.md, s
 
 | Repository | Role |
 |---|---|
-| [semantic-atlas](https://github.com/SemanticAtlas/semantic-atlas) | This Obsidian plugin |
+| [semantic-atlas-obsidian](https://github.com/SemanticAtlas/semantic-atlas-obsidian) | This Obsidian plugin |
 | [semantic-atlas-core](https://github.com/SemanticAtlas/semantic-atlas-core) | Obsidian-independent core (graph model, search, embeddings, analysis, layouts, physics, rendering) |
 | [semantic-atlas-pwo](https://github.com/SemanticAtlas/semantic-atlas-pwo) | Component for progressive-web-office |
+| [semantic-atlas-web](https://github.com/SemanticAtlas/semantic-atlas-web) | Future shared web components (repository currently empty) |
 | [semanticatlas.github.io](https://github.com/SemanticAtlas/semanticatlas.github.io) | Website and documentation |
 | [.github](https://github.com/SemanticAtlas/.github) | Organization profile and shared community files |
 
@@ -193,9 +227,13 @@ Dependabot checks npm dependencies and GitHub Actions workflow references weekly
 
 # Explorer
 
-The explorer shows every analysed note on a map, placed by meaning, with the variables and links you choose. It needs the [semantic index](SEMANTIC-INDEX.md) and an analysis (see [the landscape](LANDSCAPE.md)). Nothing leaves your device; a note is changed only when you press **Link** on a suggestion.
+The explorer shows every analysed note on a map, placed by meaning, with the variables and links you choose. It needs the [semantic index](SEMANTIC-INDEX.md) and an analysis (see [the landscape](LANDSCAPE.md)). Nothing leaves your device. Writing a link or creating an export requires an explicit action.
 
-Run **Open the explorer**, or **Open in the explorer, centred on this note** from a note.
+Click the Semantic Atlas icon in the Obsidian ribbon and choose **Open the explorer**, run that command, or use **Open in the explorer, centred on this note** from a note. In plugin settings, **Ribbon icons** lets you hide the menu or add separate icons for each view.
+
+Opening a note from the explorer keeps that explorer open in its own tab. From the note, use **Return to the semantic explorer** in the editor menu or command palette to return to the same view. The return link lasts while that explorer remains open.
+
+From an indexed open note, choose **Open local semantic graph** in the editor menu, ribbon menu or command palette. It creates a separate sub-map of the note and up to 19 of its closest analysed notes, with its own clusters and layout. It is a snapshot, not a view that automatically follows later notes. It needs at least 10 available notes; the breadcrumb returns to the complete map. **Open local link graph** is separate and follows explicit links around the active note.
 
 ## Layouts
 
@@ -212,7 +250,11 @@ Changing the layout moves the notes smoothly (instantly with reduced motion). Un
 **View: Space (3D)** shows the notes in three dimensions (t-SNE, UMAP or PaCMAP computed in 3D), with the same colours, sizes, links, cluster names (facing you, fainter when far), card, sub-maps and drift.
 
 - Drag to turn around, Shift-drag (or right-drag) to move, wheel to zoom.
-- On the keyboard (click the space first): arrows turn; W and S fly forward and back, A and D left and right, Q and E down and up; + and − zoom; 0 shows everything; N and P select the next and previous note; Enter opens it.
+- The orientation cube follows the camera. Drag it to orbit, or click a face, edge or corner to look from that direction without changing the target or distance. Curved arrows turn by 45 degrees; the compass points N, E, S and W select the graph's axes (they are not geographic directions). The home button fits the graph and restores its initial orientation. Focus the cube and use the arrow keys or Home for the same actions.
+- The navigation widget is provided by [Orbit Gizmo](https://github.com/SemanticAtlas/orbit-gizmo), bundled with the plugin at a pinned revision. **Show 3D navigation widget** in plugin settings hides or shows it immediately in all open explorers; it is enabled by default.
+- The 3D controls can show a ground grid and stars, switch between perspective and orthographic projection, and adjust lighting, appearance and exposure. These settings are kept with the explorer view.
+- Use the graph's zoom and expand buttons for an immersive view. Escape or the restore button exits it; the drift button remains available while expanded.
+- On the keyboard (click the space first): arrows turn; W and S fly forward and back, A and D left and right, Q and E down and up; + and − zoom; 0 shows everything; J and K select the previous and next note; Enter opens it. The selection keys are configurable in the plugin settings.
 - **Free physics** works in 3D too, with the same forces panel (anchored to the projection in three dimensions). Notes cannot be dragged in 3D: dragging turns the view.
 - It needs WebGL 2; without it, a message suggests the map in 2D.
 
@@ -241,12 +283,18 @@ Measured in the engine's tests (specification, section 8.4): kinetic energy decr
 - **Size by**: links, page rank, centrality in its cluster, recent activity, or the same size.
 - **Legend**: hover an entry to highlight its notes; select it to show them alone.
 - **Links shown**: links, embeds, properties and suggested links (dashed), each on or off. With many links, only those of the hovered or selected note are drawn.
-- **Navigation**: drag to move, wheel or pinch to zoom, **Show everything** to fit the map. Click a note to select it, double-click to open it. With the keyboard, on the map: arrows move, + and − zoom, 0 shows everything, N and P select the next and previous note (announced), Enter opens it, Escape clears the selection.
+- **Navigation**: drag to move, wheel or the zoom buttons to zoom, **Show everything** to fit the map, and **Expand graph** to fill the Obsidian window. Escape or the restore button exits the expanded view. Click a note to select it, double-click to open it. With the keyboard, on the map: arrows move, + and − zoom, 0 shows everything, J and K select the previous and next note (announced), Enter opens it, Escape clears the selection.
 - The display choices are saved with the view.
 
 ## Card of the selected note
 
 The start of its text, its cluster, role and isolation, its closest notes with their similarity, and its links in and out. Click a name to select it on the map; Ctrl or Cmd-click to open it.
+
+## Export a selection
+
+Select nodes one by one and use **Add selected note** on their cards or in the **Selection** panel. You can also add the drift path. Remove notes individually; the selection remains in this explorer until it closes.
+
+**Create canvas** creates a new Canvas containing file nodes on a grid and directed, existing links between the chosen notes. It does not preserve the current graph positions, semantic-neighbour edges or suggested links. **Create synthesis outline** creates a new Markdown note with source links and short excerpts, not an AI-generated synthesis. Excerpts are the cleaned beginning of each note, excluding front matter. Both are created in the configured new-file folder, with a unique name, without overwriting existing files.
 
 ## Suggested links
 
@@ -263,7 +311,7 @@ Your decisions are saved in the plugin's settings (they follow renamed notes) an
 
 ## Drift
 
-**Drift** walks from the selected note (or a random one) to the most similar note not visited yet, one step every 0.1 to 10 seconds (**Step**); the map follows. The path is listed with the similarity of each step and can be copied as a list of links.
+**Drift** walks from the selected note (or a random one) to the most similar note not visited yet, one step every 0.1 to 10 seconds (**Step**); the camera follows smoothly in 2D and 3D (unless reduced motion is enabled). The path is listed with the similarity of each step and can be copied as a list of links.
 
 ## Sub-maps
 
@@ -271,7 +319,7 @@ Your decisions are saved in the plugin's settings (they follow renamed notes) an
 
 ## Not yet
 
-Bringing small isolated groups closer and spreading overlapping notes (post-processing of the projections), and WebGL for the 2D map above 2,000 notes come later.
+Two-finger pinch zoom in the explorer, bringing small isolated groups closer and spreading overlapping notes (post-processing of the projections), and WebGL for the 2D map above 2,000 notes come later.
 
 
 <!-- docs/LANDSCAPE.md -->
@@ -288,7 +336,7 @@ Run **Open the landscape**. The analysis runs by itself in the background a few 
 |---|---|
 | **Map** | Every note as a point, coloured by cluster; close points have close meanings. The cluster names sit at their centres. Click a note to open it; select a cluster in the legend to show it alone; filter by title words. Zoom with the wheel or pinch, move by dragging; the arrow keys move between notes and Enter opens one. The list under the map gives the same content to the keyboard and screen readers. Positions start from the previous ones, so the map changes little when a few notes change. |
 | **Clusters** | One card per cluster: its name, size, stability, the notes that connect it to other clusters, its distinctive terms and its most central notes. The pencil button renames it; a name given by hand can be given back to the keyword name. |
-| **Over time** | Notes per cluster and per year, quarter or month, by the date chosen in the settings (last modification by default, creation, or a property of the notes). Undated notes are counted apart. |
+| **Over time** | Notes per cluster and per year, quarter or month. Choose file creation, file modification, or a named note property such as `created` or `updated` directly in the view. The default follows the plugin setting. Missing or invalid property dates are counted as undated rather than replaced by file dates. |
 | **Structure** | Does your organisation follow the meaning? The agreement (AMI, ARI) between the clusters by meaning, the communities of your links, your folders and your main tags; whether the links follow the clusters more than random links with the same degrees would (z-score); clusters never linked inside, folders spread over several clusters, and notes far from their folder. These lists invite a look; they never move or change a note. |
 | **Axes** | For each interest axis declared in the settings, how close each cluster is (mean centile of its notes) and the notes closest to the axis. |
 
@@ -309,6 +357,7 @@ Under **Landscape** in the settings:
 
 - **Cluster size**: the resolution of the clustering, 0.2 to 5 (1 by default); larger values give more, smaller clusters.
 - **Date of a note**: last modification, creation, or a property (then give its name, for example `created`).
+- The **Over time** tab can override that date source and property independently; its choices are saved with the view and do not change the default used elsewhere.
 - **Interest axes**: a name and a few words for each theme you want to follow. Each axis is embedded by the same model as the notes, on this device.
 
 ## Names
@@ -360,14 +409,20 @@ No shortcut is assigned by default. You can set one in **Settings → Hotkeys**.
 
 ## Controls
 
+- **Filter by name, path or tag** matches a file name or path without regard to case. `tag:work` or `tag:#work` instead matches notes tagged `#work` or a nested tag such as `#work/project`, including tags in front matter. Attachment files have no tags and are excluded by a tag filter. Other Obsidian search operators and file contents are not searched.
+- **Hide unlinked notes** hides notes with no displayed explicit links after filtering; enabled link layers and visible unresolved notes count. In a local graph, filtering out the current note leaves the graph empty and displays a message.
 - **Local graph**: shows only the notes within **Depth** links (1 to 3) of the active note, following links in both directions.
 - **Show notes not created yet**: draws the targets of links to notes that do not exist yet as hollow "ghost" notes.
-- **Colour by semantic cluster** (on by default): colours analysed notes by the clusters from the [semantic index](SEMANTIC-INDEX.md). The table shows each cluster's name. Notes not in the analysis and ghost notes keep the theme's colours. Turn this off to use the theme's colours for all notes.
-- Cluster colours appear once semantic analysis is available and update after analysis or renaming. Until then the link graph remains usable without an index.
+- **Show attachments** (off by default): includes files other than Markdown notes, including unlinked files, and their links from notes. Their filenames include the extension. Open one from the graph or table as you would a note; the local graph and the orphan filter also include them.
+- **Colour by**: cluster (default), theme, folder, main tag, role, bridge, isolation, precursor, recent activity, date, relevance to interest axes (when configured), or page rank. Cluster colours appear after semantic analysis; notes outside it and ghost notes keep the theme colour. With other variables, missing values are grey and identified in the legend and table.
+- **Custom colour groups** are optional and initially empty. Add a name/path substring or `tag:` query and a colour; the first matching group overrides the selected base colour. They use the same matching rules as the filter, and an empty search is inactive. The legend distinguishes base colours before overrides from the custom groups.
+- **Size by**: links (default), page rank, cluster centrality, recent activity or fixed size. For non-default sizes, the table gives the selected values, including missing values. See the [explorer guide](EXPLORER.md#map) for the variables.
+- The legend shows the displayed colour categories or numerical scale. Changing colours or sizes preserves the camera and selection without restarting the layout. The graph remains usable without an index, although other variables may be unavailable until analysis is ready.
 - **Links**, **Embeds** and **Properties**: choose which types of resolved links are shown and used by the layout and local neighbourhood. All three are on by default. Ghost notes are controlled separately.
 - **Semantic neighbours** and **Suggested links**: independently add overlays from the local analysis (both off by default). Choose 1, 3, 5, 10 or 15 neighbours per note (default 3) and at most 10, 25, 50, 100 or 200 suggestions (default 50). The neighbour relation is shown in both directions. Existing links are not suggested. **Review suggestions** opens the explorer's panel to link, reject or ignore them.
 - Overlays do not change the layout, local neighbourhood or explicit-link counts. Each has a separate accessible table column; toggling them keeps the camera and selection.
 - **Forces**: adjust the centre (default 0.05), repulsion (30), link springs (1) and link length (30). Releasing a slider restarts the layout; **Reset** restores these defaults. The camera and selection are kept.
+- The buttons on the graph zoom in and out, show all notes, or expand the graph over the Obsidian window. Exit with the button or Escape; the table and other controls return when the graph is closed.
 - The view remembers these choices, even after a restart.
 
 ## Reading the graph
@@ -381,28 +436,32 @@ No shortcut is assigned by default. You can set one in **Settings → Hotkeys**.
 | Short-spaced dots, no arrow | Semantic-neighbour overlay |
 | Long-short-short dashes, no arrow | Suggested-link overlay |
 | Arrowhead | Direction of an explicit link |
-| Larger node | More links |
+| Larger node | Higher value of the selected size variable (links by default) |
 | Ring | Selected note, or the note the local graph is centred on |
 
-The status line under the graph counts the notes, the links and the unresolved links. Under it, a table lists every note with the notes it links to and the notes that link to it. It gives the same information as the drawing, for keyboard and screen-reader users.
+The status line under the graph counts the notes, the links and the unresolved links. Under it, a table lists every note with its links and, when applicable, cluster and selected colour and size values. It gives the same information as the drawing, for keyboard and screen-reader users.
 
 ## Interaction
 
 | Action | Mouse or touch | Keyboard (graph focused) |
 |---|---|---|
-| Select a note and highlight its neighbours | Click | `n` / `p`: next / previous note |
+| Select a note and highlight its neighbours | Click | `j` / `k`: previous / next note |
 | Open a note | Double-click | Enter, or a button in the table |
 | Move a note | Drag it (hold Shift to keep it in place) | — |
 | Pan | Drag the background | Arrow keys |
-| Zoom | Wheel | `+` / `-`; `0` shows everything |
+| Zoom | Wheel, pinch or the zoom buttons | `+` / `-`; `0` shows everything |
+| Expand or restore the graph | Expand / exit button | Escape restores the view |
 | Clear the selection | — | Escape |
 
 From a tab, notes open in a new tab; from the sidebar, they open in the main area. Opening a ghost note creates it, as clicking an unresolved link does: only that explicit action changes your vault.
 
+The previous and next keys can be changed in the plugin's **Graph navigation** settings. They apply when a graph or map canvas is focused; 3D flight keys are reserved.
+
 ## Details
 
 - **Source of the links**: Obsidian's metadata cache (links, embeds and front-matter links). The plugin does not parse your Markdown itself. Two links from one note to another with the same kind and syntax count as one edge, with their number of occurrences.
-- **Attachments**: links to images, PDF files and other attachments are left out for now. The graph shows notes only.
+- **Attachments**: when hidden, links to images, PDF files and other non-Markdown files are omitted, not treated as unresolved links. Attachments are not assigned semantic clusters.
+- **Tags**: the `tag:` filter and custom groups use Obsidian's cached tags; tags are not yet drawn as graph nodes.
 - **Updates**: the graph is rebuilt a second after Obsidian has finished resolving the links of a change.
 - **Theme**: colours come from the theme, through the `--graph-node`, `--graph-line`, `--graph-text` and `--interactive-accent` variables, and are re-read when the theme changes.
 - **Reduced motion**: with your system's reduced-motion setting, the layout is computed out of sight and only the final state is drawn. Otherwise the animation stops as soon as the layout is stable, and nothing runs at rest.
@@ -410,12 +469,12 @@ From a tab, notes open in a new tab; from the sidebar, they open in the main are
 
 ## Tested
 
-In Obsidian 1.15.1 (desktop, Linux) on a generated test vault: global and local graphs, ghost notes, saved view state, light and dark themes, sidebar and main area, reloading the plugin (nothing left behind), with no console error. Not tested yet: mobile, popout windows, large vaults.
+In Obsidian 1.15.1 (desktop, Linux) on a generated test vault: global and local graphs, ghost notes, saved view state, light and dark themes, sidebar and main area, reloading the plugin (nothing left behind), with no console error. On a Pixel 10 (Android 17), the global graph, cluster colours, style changes and expanded view were checked with a shared index. Two-finger zoom in and out and sequential finger release were checked with injected touch events, not manual gestures. Other mobile touch interactions, local graphs, popout windows and large vaults remain untested.
 
 ## Limits of this version
 
 - The drawing is Canvas 2D and the simulation runs in the interface thread. That suits a few thousand notes; larger vaults will get WebGL and a worker.
-- The link graph does not yet offer the explorer's other colour and size variables, semantic springs, cluster cohesion or projection anchoring.
+- The link graph does not yet offer semantic springs, cluster cohesion or projection anchoring.
 - There is no long-press pinning on touch screens.
 
 
@@ -437,11 +496,13 @@ This is the release runbook for the first Obsidian community submission, not a c
 ## Before release
 
 - [ ] Review the [developer policies](https://docs.obsidian.md/Developer+policies) and [plugin submission requirements](https://docs.obsidian.md/Plugins/Releasing/Submission+requirements+for+plugins); check the README declarations against the release.
+- [ ] Resolve policy questions with the directory reviewers: the policy prohibits installing or updating a plugin or its dependencies. The optional model download fetches data weights, not executable plugin code, but its treatment under that policy must be confirmed. Likewise disclose the bundled, compressed WebAssembly and its reproducible sources; do not assume the automated scan will accept it.
 - [ ] Run `just check` on the release commit and review any warnings. Check that the release version matches in `package.json`, `manifest.json` and `versions.json`, and that the identifier and name are still available in the directory.
 - [ ] Exercise installation, model consent and offline import, indexing, the views, optional language-model consent, data clearing and reload in Obsidian. Check both desktop and mobile, including a shared index and a locally indexed device; record the app and OS versions and any limitations. The declared minimum Obsidian version also needs verification.
   - Desktop smoke check: Obsidian **1.11.4**, Linux with software rendering, synthetic 25-note vault. Model consent and download, indexing, analysis, related notes, link graph, landscape and explorer in 2D and 3D worked. This does not cover offline import, reload, data clearing, language-model consent, mobile or physical GPU compatibility.
+  - Mobile partial check: Obsidian **1.15.1**, Pixel 10, Android **17**, synthetic 85-note vault. A desktop index snapshot loaded read-only; the link graph, landscape, explorer, 2D, 3D and free physics rendered. The link graph's expanded view and zoom controls were checked, including zoom in and out with injected two-finger touch events; manual gestures have not been checked. This does not cover local indexing, model consent, other touch interactions, data clearing, language-model consent or iOS. The 3D view had a grey background in the dark theme.
 - [x] Prepare five desktop screenshots at **1200 × 800**. The selection in [`screenshots/desktop/`](screenshots/desktop/) is `link-graph.png`, `explorer.png`, `space-3d.png`, `physics.png` and `clusters.png`. They were captured from Obsidian 1.15.1 on Linux using a 1200 × 800 desktop viewport and a synthetic 85-note vault; no private notes are included. Related-notes and model-consent screenshots from an earlier 25-note version are also available.
-- [ ] Prepare five mobile screenshots at **900 × 1600** from the real mobile application, using an expendable vault with publishable content. Record the device, app version and vault used. Do not represent an untested device or unavailable view as working. The directory accepts JPEG, PNG or WebP up to 5 MB each.
+- [x] Prepare five mobile screenshots at **900 × 1600** from the real mobile application, using an expendable vault with publishable content. The [`screenshots/mobile/`](screenshots/mobile/) images show the link graph, explorer, 3D, free physics and landscape from the Pixel 10 check above; an additional image shows the expanded link graph. The original 1080 × 2424 images were scaled without distortion, padded in black and had the status bar masked. The directory accepts JPEG, PNG or WebP up to 5 MB each.
 - [ ] Update the [website repository](https://github.com/SemanticAtlas/semanticatlas.github.io) and its privacy page to match the release, add the verified screenshots, and check its build and deployment. The website is maintained separately.
 - [ ] Review release notes and licensing, including the bundled WebAssembly and downloaded model attribution. The embedded multithreaded WebAssembly is gzip-compressed and base64-encoded at build time; its source and build scripts are in [semantic-atlas-engine](https://github.com/SemanticAtlas/semantic-atlas-engine), not downloaded at runtime.
 
@@ -456,16 +517,16 @@ Follow the current [official submission guide](https://docs.obsidian.md/Plugins/
 
 ## Current blockers
 
-No plugin release or directory submission has been created as part of this preparation. Mobile screenshots and verification, minimum-version verification, website synchronization, the directory scan and release review remain to be completed. The directory requires an Obsidian account linked to an authorized GitHub account.
+No plugin release or directory submission has been created as part of this preparation. On 2026-12-01, `semantic-atlas` and `Semantic Atlas` did not appear in the published community-plugin list; verify again at submission. Mobile verification beyond the partial check above, minimum-version verification, website synchronization with the actual release, the directory scan, the model-download policy question and release review remain to be completed. The directory requires an Obsidian account linked to an authorized GitHub account.
 
-The link graph still lacks the explorer's other colour and size variables, semantic springs, cluster cohesion and projection anchoring described in the target specification. These are development gaps, not completed publication features.
+The link graph still lacks semantic springs, cluster cohesion and projection anchoring described in the target specification. These are development gaps, not completed publication features.
 
 
 <!-- docs/SEMANTIC-INDEX.md -->
 
 # Semantic index
 
-The semantic index finds notes by their meaning, in French and English alike. It runs on your device with a local embedding model: your notes never leave it.
+The semantic index finds notes by their meaning. Its embedding models are multilingual, but our quality measurements so far cover French and English; other languages and mixed-language vaults need evaluation. Language detection and stop words are currently limited to French and English, so the model's language coverage does not guarantee equivalent search quality. The embedding model runs on your device. Optional HyDE search sends the query to a language-model endpoint only after an explicit confirmation; a query can itself contain selected note text.
 
 ## Set it up
 
@@ -490,6 +551,8 @@ Qwen3 gives better maps and search across languages: on the S2 test set, with pe
 
 Qwen3's files are the official ones, downloaded from [Hugging Face](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF) at a fixed commit (`370f27d7` for the GGUF Q8_0 weights, `97b0c614` for the tokenizer and configuration), which redirects to its CDN (`*.cdn.hf.co`); each file's SHA-256 is checked, as for granite. **Import files…** accepts the same three files: the Q8_0 weights, tokenizer and configuration, recognised by their hashes.
 
+The plugin does not yet accept arbitrary Hugging Face models. The shared core supports supplying compatible safetensors and their configuration, but this is not yet integrated into the plugin's model selector.
+
 On a phone or tablet, Qwen3 is not offered and granite is used. A snapshot of the index shared by a computer keeps the model it was made with: the phone reads it whatever its own setting.
 
 ## Threads
@@ -501,7 +564,11 @@ On computers, the notes are embedded on several processor cores (setting **Index
 | Command | What it does |
 |---|---|
 | **Open related notes** | Sidebar view: the notes closest in meaning to the active note, with the passage that makes them close. |
+| **Find notes related to the selection** | Compare notes with the selected editor text rather than the whole active note. |
+| **Insert a related-note link** | Choose an unlinked related note and insert its link at the editor cursor. |
 | **Search by meaning** | Search all notes by meaning and words together. Results show the best passage. |
+| **Open semantic search** | Open a persistent sidebar with expandable passage previews and query history. |
+| **Search selection by meaning** | Search the text selected in the editor in that sidebar. |
 | **Open a random close note** | Opens one of the 10 notes closest to the active note. |
 | **Pause indexing** / **Resume indexing** | Stops or restarts the background work. |
 | **Clear all data of the plugin** | Deletes this vault's index, and optionally the model, from this device. |
@@ -510,8 +577,28 @@ In **Related notes**:
 
 - drag a title into the editor to insert a link, in your link format;
 - **Hide notes already linked** leaves out the notes linked from or to the active note;
+- pin a result to keep it at the top, or hide it; **Show hidden** restores hidden results for the current note. These choices belong to the pair of notes and are saved in the plugin settings. Pinned results stay visible even when the linked-note filter is enabled;
+- expand **Show note content** to read the full Markdown source without opening it;
 - the copy button copies the list as links;
 - the pause button stops following the active note.
+
+To start from a passage, select text in an editor and run **Find notes related to the selection**. The view pauses on that text and uses the local model; resume following notes to return to whole-note recommendations. Pin and hide preferences apply to whole notes, not temporary text selections.
+
+In an indexed note, **Insert a related-note link** offers up to 30 semantically close notes that are not already linked in either direction. Filter the list by path and choose one to insert its link at the cursor. This is an explicit command, not automatic inline completion; if text is selected, the link is inserted after it rather than replacing it.
+
+In **Semantic search**, results update as you type. Choose **Notes** for hybrid semantic and keyword ranking or **Passages** for individual passages ranked by semantic similarity; several passages may come from one note. Choose up to 20, 50 or 100 results. Passage search requires the local model and passage vectors: shared snapshots contain note vectors only. Expand a result to inspect its matching passage, click its title to open the note, or drag the title into the editor as a link. Press Enter to add a query to the history; the previous and next buttons navigate it and preserve an unfinished query. The query, mode, limit and up to 30 remembered searches are saved in the Obsidian workspace layout. The existing **Search by meaning** command remains available as a quick search.
+
+Select results with their checkboxes and choose **Copy selected links** to copy a Markdown list in result order. **Copy selected sources with excerpts** instead copies the links and matching passages, truncated to 4,000 characters each. If no passage is available it copies the first 4,000 characters of the note's Markdown, including any front matter. Nothing is sent to an AI automatically. Check the contents before pasting them elsewhere. The selection is cleared when the query or result mode changes or the view closes.
+
+### HyDE
+
+In the persistent search view, **Use HyDE** asks the configured optional language model for a hypothetical passage and embeds it locally to find semantically similar notes or passages. Note search still combines that semantic ranking with keyword ranking of the original query. The hypothetical text is displayed as such and is not a source or evidence.
+
+The confirmation shows the endpoint, model, instruction and exact query before sending; no other vault content is included. The endpoint may be remote, and the query may itself contain sensitive text. The generated passage is temporary, can be removed with **Return to ordinary search**, and is not saved with the view. A local embedding model is required: a shared snapshot alone cannot run HyDE. Nothing is sent until you confirm, and changing a query prevents an outstanding response from being applied.
+
+### Bases
+
+Enable Obsidian's **Bases** core plugin, open a Base, add a **Semantic proximity** view and choose a reference note in its view options. It ranks the Base's returned notes by similarity to that reference and shows their configured properties. Bases filters and limits apply **before** semantic ranking; unindexed notes and the reference note itself are omitted. The view ranks the returned rows rather than preserving Bases grouping or its original order. If Bases was enabled after Semantic Atlas loaded, reload the extension.
 
 The score is the cosine similarity between notes. It ranks the results of one note, but it has no absolute meaning and is not comparable from one note to another.
 
@@ -521,7 +608,7 @@ The score is the cosine similarity between notes. It ranks the results of one no
 - **Passages**: the text is cut at headings into passages of up to 256 tokens, with an overlap of 32. Each passage carries its heading path.
 - **Note vector**: the passages and the title (with aliases) are embedded by the model in a background worker. A note's vector is 20 % title and 80 % the mean of its passages, weighted by length.
 - **Incremental**: notes are re-indexed when their content changes (content hash, two seconds after the last change), renamed or deleted. The active note goes first, then the most recently modified.
-- **Languages**: multilingual models put notes of one language closer together whatever their topic. Each note's language (French or English) is guessed from its common words, and vectors are centred on the mean of the notes of their language before related notes, search, the landscape and the explorer; queries and axes too. The stored vectors are unchanged, so nothing is indexed again. Measured on the 479 Wikipedia notes of the test vault: topic purity of the 10 closest notes 0.663 → 0.687, notes in the other language among them 46 % → 52 %.
+- **Languages**: multilingual models put notes of one language closer together whatever their topic. By default, each note's language (French or English) is guessed from its common words, and vectors are centred on the mean of the notes of their language before related notes, search, the landscape and the explorer; queries and axes too. This heuristic may misclassify other languages: turn off **French and English centring** to use raw vectors instead. It applies to shared snapshots too; the stored vectors are unchanged and no notes are embedded again. Keyword search still uses French and English stop words. Measured on the 479 French/English Wikipedia notes of the test vault: topic purity of the 10 closest notes 0.663 → 0.687, notes in the other language among them 46 % → 52 %.
 - **Search**: passages by meaning and words (BM25, accents folded, French and English stop words), merged by rank (reciprocal rank fusion).
 - **Storage**: vectors are kept in IndexedDB on this device. They are not in your vault and not synced. Changing the passage length, the title weight or the code-block option rebuilds the index.
 
@@ -535,8 +622,8 @@ The score is the cosine similarity between notes. It ranks the results of one no
 
 - Indexing a large vault takes time: about 3 notes per second with granite on a computer, so 20,000 notes take about 2 hours; Qwen3 is about 10 times slower. It runs in the background and can be paused.
 - **Mobile**: indexing is off by default (memory and battery). Sharing a desktop index is optional; see below.
-- **Related notes view**: pinning or hiding a result is not available yet.
 - **Search**: no stemming yet.
+- **Search sidebar**: on a shared index without the model, separately ranked passages and passage previews are unavailable.
 
 ## Phones and tablets
 

@@ -19,14 +19,21 @@ export interface SourceNote {
 	path: string;
 	title: string;
 	references: SourceReference[];
+	tags?: readonly string[];
+}
+
+export interface SourceAttachment {
+	path: string;
+	title: string;
 }
 
 /** Resolves a link path from a source note to a file path, or null when no file matches. */
 export type LinkResolver = (linkpath: string, sourcePath: string) => string | null;
 
 export interface CollectedRelations extends RelationsData {
-	/** Links to existing files that are not notes (attachments), left out of the graph. */
+	/** Number of references to existing files that are not notes. */
 	attachmentLinks: number;
+	tagsByNode: ReadonlyMap<string, readonly string[]>;
 }
 
 const linkpathOf = (link: string): string => {
@@ -39,8 +46,9 @@ const syntaxOf = (original: string): 'wiki' | 'markdown' =>
 
 const isNote = (path: string): boolean => path.toLowerCase().endsWith('.md');
 
-export function collectRelations(notes: readonly SourceNote[], resolve: LinkResolver): CollectedRelations {
+export function collectRelations(notes: readonly SourceNote[], resolve: LinkResolver, attachments: readonly SourceAttachment[] = []): CollectedRelations {
 	const counts = new Map<string, EdgeInput>();
+	const attachmentPaths = new Set(attachments.map((attachment) => attachment.path));
 	let attachmentLinks = 0;
 	for (const note of notes) {
 		for (const ref of note.references) {
@@ -55,7 +63,8 @@ export function collectRelations(notes: readonly SourceNote[], resolve: LinkReso
 				edge = { from: note.path, to: resolved, kind: ref.kind, syntax, target: 'note', count: 0 };
 			} else {
 				attachmentLinks++;
-				continue;
+				if (!attachmentPaths.has(resolved)) continue;
+				edge = { from: note.path, to: resolved, kind: ref.kind, syntax, count: 0 };
 			}
 			const key = `${edge.from}\u0000${edge.to}\u0000${edge.kind}\u0000${syntax}`;
 			const existing = counts.get(key);
@@ -67,7 +76,12 @@ export function collectRelations(notes: readonly SourceNote[], resolve: LinkReso
 	const edges = [...counts.values()].sort(
 		(a, b) => cmp(a.from, b.from) || cmp(a.to, b.to) || cmp(a.kind, b.kind) || cmp(a.syntax ?? '', b.syntax ?? ''),
 	);
-	return { nodes: notes.map((n) => ({ id: n.path, label: n.title })), edges, attachmentLinks };
+	return {
+		nodes: [...notes.map((n) => ({ id: n.path, label: n.title })), ...attachments.map((a) => ({ id: a.path, label: a.title }))],
+		edges,
+		attachmentLinks,
+		tagsByNode: new Map(notes.map((note) => [note.path, note.tags ?? []])),
+	};
 }
 
 /** Adds semantic cluster colours without changing the links or unanalysed notes. */

@@ -2,16 +2,16 @@
 
 Map your Obsidian vault by meaning, not only by links:
 
-- explore global and local link graphs, with notes coloured by semantic cluster;
+- explore global and local link graphs, with configurable note colours and sizes;
 - discover clusters, their central notes and bridges, compare them with folders and tags, and follow themes over time;
 - navigate 2D and 3D semantic maps, with configurable projections, colours, sizes, links and force simulation;
-- find related notes, search by meaning, review suggested links and explore sub-maps or a path through nearby notes;
+- find related notes, search by meaning in a quick search or persistent sidebar, review suggested links and explore sub-maps or a path through nearby notes;
 - compare notes and clusters with interest axes you define, and inspect the quality of the analysis.
 
-Everything is computed on your device. By default, no data leaves it.
+Notes are processed on your device by default. Optional language-model requests may send the information shown in their confirmation to your chosen endpoint.
 
 > **Status: early development.** Available today:
-> - the [link graph](docs/LINK-GRAPH.md), global or local, with optional semantic cluster colours and notes not created yet;
+> - the [link graph](docs/LINK-GRAPH.md), global or local, with configurable colours and sizes and notes not created yet;
 > - the [semantic index](docs/SEMANTIC-INDEX.md): related notes, search by meaning, random close note;
 > - the [landscape](docs/LANDSCAPE.md): map of the themes, clusters you can rename, themes over time, interest axes, structure and the quality of the analysis;
 > - the [explorer](docs/EXPLORER.md): 2D and 3D projections, free physics, sub-maps, suggested links and drift.
@@ -20,7 +20,7 @@ Everything is computed on your device. By default, no data leaves it.
 
 ## Explore the atlas
 
-The link graph shows explicit links, coloured by semantic cluster when an analysis is available. Choose the visible link layers, add semantic-neighbour and suggested-link overlays, and adjust the layout forces.
+The link graph shows explicit links, coloured by semantic cluster when an analysis is available. Choose note colours and sizes and visible link layers, add semantic-neighbour and suggested-link overlays, and adjust the layout forces.
 
 ![Link graph coloured by semantic cluster in a demonstration vault](docs/screenshots/desktop/link-graph.png)
 
@@ -29,6 +29,8 @@ The explorer maps notes by meaning, with adjustable forces, cluster cohesion and
 ![Semantic map with cluster colours and force controls](docs/screenshots/desktop/physics.png)
 
 Explore [2D projections](docs/screenshots/desktop/explorer.png), [3D space](docs/screenshots/desktop/space-3d.png) and [cluster cards](docs/screenshots/desktop/clusters.png). These screenshots use a synthetic demonstration vault.
+
+On mobile, see the [link graph](docs/screenshots/mobile/graph.png), [explorer](docs/screenshots/mobile/explorer.png) and [landscape](docs/screenshots/mobile/landscape.png) from the same demonstration vault.
 
 ## Installation
 
@@ -40,9 +42,9 @@ Run **Set up the semantic index** to choose whether to download or import the mo
 
 | Capability | Use |
 |---|---|
-| Network | Model files are downloaded only after confirmation: granite from `github.com` (release `granite-r2-q8_0-v1` of SemanticAtlas/semantic-atlas-models), redirected to `release-assets.githubusercontent.com`; optional Qwen3 (computers only) from `huggingface.co`, redirected to its CDN. The dialog shows the source, size and license; versions are fixed and SHA-256 is checked. You can import the files instead. No notes are sent for model download. An **optional language model**, off by default, sends up to 25 central note titles per cluster, axis names and existing cluster names to your configured endpoint only after you request naming and confirm the displayed information. No note content is sent. |
+| Network | Model files are downloaded only after confirmation: granite from `github.com` (release `granite-r2-q8_0-v1` of SemanticAtlas/semantic-atlas-models), redirected to `release-assets.githubusercontent.com`; optional Qwen3 (computers only) from `huggingface.co`, redirected to its CDN. The dialog shows the source, size and license; versions are fixed and SHA-256 is checked. You can import the files instead. No notes are sent for model download. An **optional language model**, off by default, sends up to 25 central note titles per cluster, axis names and existing cluster names to your configured endpoint only after you request naming and confirm the displayed information. Experimental HyDE sends the confirmed query, which may contain selected note text, to that endpoint. |
 | File system and storage | Reads notes through Obsidian and saves plugin settings in `data.json`. Models, index and analysis are stored in IndexedDB on this device. Opening an unresolved note in the link graph creates it; **Link** on a suggestion adds a link at the end of a note. Optional index sharing writes JSON files in a visible vault folder (**Semantic Atlas** by default) and removes obsolete index shards there. These files contain note paths, content hashes and vectors, not note text; they are subject to your vault's sync. |
-| Clipboard | Writes a list of links only when you choose to copy in Related notes or the explorer's drift. Never reads the clipboard. |
+| Clipboard | Writes links or explicitly selected sources and excerpts when you choose to copy them. Never reads the clipboard. |
 | Other capabilities | WebAssembly and Web Workers bundled in `main.js`, IndexedDB, Canvas 2D and WebGL 2 for the 3D view. The optional language model can use a key stored in Obsidian's secret storage. |
 
 ## Credits

@@ -6,9 +6,11 @@
 import { ItemView, Platform, TFile, setIcon, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
 import { MapView, colourOf, type AnalysisResult, type Period } from '@semanticatlas/core';
 import type SemanticAtlasPlugin from '../main';
+import { installGraphKeyboard } from './graph-keyboard';
 import type { MessageKey } from '../i18n';
 import { qualityReport } from '../analysis/quality';
 import { axisTable, growthTable } from '../analysis/tables';
+import type { DateSource } from '../settings/schema';
 
 export const VIEW_TYPE_LANDSCAPE = 'semantic-atlas-landscape';
 
@@ -20,13 +22,16 @@ const MEMBERS_SHOWN = 10;
 interface LandscapeState extends Record<string, unknown> {
 	tab: Tab;
 	period: Period;
+	dateSource: DateSource | 'default';
+	dateProperty: string | null;
 }
 
 const isTab = (x: unknown): x is Tab => typeof x === 'string' && (TABS as readonly string[]).includes(x);
 const isPeriod = (x: unknown): x is Period => typeof x === 'string' && (PERIODS as string[]).includes(x);
+const isDateSource = (x: unknown): x is DateSource | 'default' => x === 'default' || x === 'created' || x === 'modified' || x === 'property';
 
 export class LandscapeView extends ItemView {
-	private state: LandscapeState = { tab: 'map', period: 'month' };
+	private state: LandscapeState = { tab: 'map', period: 'month', dateSource: 'default', dateProperty: null };
 	private toolbar: HTMLElement | null = null;
 	private tabBar: HTMLElement | null = null;
 	private message: HTMLElement | null = null;
@@ -64,6 +69,8 @@ export class LandscapeView extends ItemView {
 			const s = state as Partial<LandscapeState>;
 			if (isTab(s.tab)) this.state.tab = s.tab;
 			if (isPeriod(s.period)) this.state.period = s.period;
+			if (isDateSource(s.dateSource)) this.state.dateSource = s.dateSource;
+			if (typeof s.dateProperty === 'string' || s.dateProperty === null) this.state.dateProperty = s.dateProperty;
 		}
 		await super.setState(state, result);
 		this.render(true);
@@ -77,6 +84,7 @@ export class LandscapeView extends ItemView {
 		this.tabBar = contentEl.createDiv({ cls: 'semantic-atlas-tabs', attr: { role: 'tablist', 'aria-label': this.plugin.t('landscape.tabs') } });
 		this.message = contentEl.createEl('p', { cls: 'semantic-atlas-message', attr: { 'aria-live': 'polite' } });
 		this.body = contentEl.createDiv({ cls: 'semantic-atlas-landscape-body', attr: { role: 'tabpanel' } });
+		this.register(installGraphKeyboard(this.body, () => this.plugin.settings.graphKeys));
 		this.quality = contentEl.createEl('details', { cls: 'semantic-atlas-quality' });
 		this.register(this.plugin.analysis.onChange(() => this.render(false)));
 		this.register(this.plugin.index.onChange((s) => {
@@ -337,8 +345,10 @@ export class LandscapeView extends ItemView {
 	// ---- over time ------------------------------------------------------------------------
 
 	private renderTime(body: HTMLElement, result: AnalysisResult): void {
-		const { dateSource } = this.plugin.settings.analysis;
-		const property = this.plugin.settings.index.dateProperty;
+		const dateSource = this.state.dateSource === 'default' ? this.plugin.settings.analysis.dateSource : this.state.dateSource;
+		const property = this.state.dateSource === 'default'
+			? this.plugin.settings.index.dateProperty
+			: this.state.dateProperty ?? this.plugin.settings.index.dateProperty;
 		const source =
 			dateSource === 'property'
 				? property
@@ -346,6 +356,30 @@ export class LandscapeView extends ItemView {
 					: this.t('time.source.propertyMissing')
 				: this.t(`time.source.${dateSource}`);
 		const controls = body.createDiv({ cls: 'semantic-atlas-toolbar' });
+		const sourceLabel = controls.createEl('label');
+		sourceLabel.appendText(`${this.t('time.dateSource')} `);
+		const sourceSelect = sourceLabel.createEl('select', { cls: 'dropdown' });
+		for (const value of ['default', 'created', 'modified', 'property'] as const) {
+			sourceSelect.createEl('option', { value, text: this.t(`time.dateSource.${value}`) });
+		}
+		sourceSelect.value = this.state.dateSource;
+		sourceSelect.addEventListener('change', () => {
+			if (!isDateSource(sourceSelect.value)) return;
+			this.state.dateSource = sourceSelect.value;
+			this.app.workspace.requestSaveLayout();
+			this.render(true);
+		});
+		if (this.state.dateSource === 'property') {
+			const propertyLabel = controls.createEl('label');
+			propertyLabel.appendText(`${this.t('time.dateProperty')} `);
+			const input = propertyLabel.createEl('input', { type: 'text', attr: { placeholder: 'created' } });
+			input.value = property;
+			input.addEventListener('change', () => {
+				this.state.dateProperty = input.value.trim();
+				this.app.workspace.requestSaveLayout();
+				this.render(true);
+			});
+		}
 		const label = controls.createEl('label');
 		label.appendText(`${this.t('time.period')} `);
 		const select = label.createEl('select', { cls: 'dropdown' });
@@ -359,7 +393,7 @@ export class LandscapeView extends ItemView {
 		});
 		body.createEl('p', { cls: 'semantic-atlas-message', text: source });
 
-		const table = growthTable(result, this.plugin.analysis.dates(), this.state.period);
+		const table = growthTable(result, this.plugin.analysis.dates(dateSource, property), this.state.period);
 		if (table.periods.length === 0) {
 			body.createEl('p', { text: this.t('time.noDates') });
 			return;

@@ -1,0 +1,149 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { App } from 'obsidian';
+import { DEFAULT_SETTINGS } from '../src/settings/schema';
+import { settingsHash } from '../src/indexing/plan';
+import { encodeSnapshot } from '../src/indexing/snapshot';
+import { IndexingService } from '../src/indexing/service';
+import { AnalysisService, type AnalysisDeps } from '../src/analysis/service';
+
+const mocks = vi.hoisted(() => ({
+	modelStore: vi.fn(),
+	indexStore: vi.fn(),
+	embedQuery: vi.fn(async () => {
+		const result = new Float32Array(384);
+		result[0] = 1;
+		return result;
+	}),
+	embedNotes: vi.fn(),
+}));
+vi.mock('@semanticatlas/core', async (importOriginal) => ({
+	...await importOriginal<typeof import('@semanticatlas/core')>(),
+	openModelStore: mocks.modelStore,
+	openIndexStore: mocks.indexStore,
+	EmbeddingClient: class {
+		init = async () => ({ threads: 0 });
+		embedQuery = mocks.embedQuery;
+		embedNotes = mocks.embedNotes;
+		terminate = () => {};
+	},
+}));
+vi.mock('@semanticatlas/engine/embed.wasm', () => ({ default: new Uint8Array() }));
+
+const logger = { debug: vi.fn(), warn: vi.fn(), error: vi.fn() };
+const vector = (a: number, b: number): Float32Array => {
+	const result = new Float32Array(384);
+	result[0] = a;
+	result[1] = b;
+	return result;
+};
+
+describe('centring in a shared index', () => {
+	it('rebuilds snapshot vectors from raw data without changing the indexing hash', async () => {
+		const settings = { ...DEFAULT_SETTINGS.index };
+		const source = [vector(0.8, 0.6), vector(0.6, 0.8)];
+		const files = encodeSnapshot(
+			{ format: 1, modelId: settings.model, modelSha256: 'x', settingsHash: 'x', dims: 384, createdAt: 1 },
+			source.map((v, i) => ({ id: `${i}.md`, hash: 'x', vector: v })),
+		);
+		const texts = new Map(files.map((file) => [`${settings.shareFolder}/${file.name}`, file.text]));
+		const app = { vault: { adapter: { exists: async (path: string) => texts.has(path), read: async (path: string) => texts.get(path)! }, getMarkdownFiles: () => [] } } as unknown as App;
+		const service = new IndexingService(app, () => settings, logger);
+		await service.start();
+		expect(service.isReadOnly()).toBe(true);
+		const centred = service.noteVectors().vectors.slice(0, 384);
+		const revision = service.revision();
+		const hash = settingsHash(settings, 'model');
+		const changed = vi.fn();
+		service.onChange(changed);
+		settings.centring = false;
+		service.centringChanged();
+		const raw = service.noteVectors().vectors.slice(0, 384);
+		expect(raw[0]).toBeCloseTo(source[0]![0]!, 2);
+		expect(raw[1]).toBeCloseTo(source[0]![1]!, 2);
+		expect(centred[1]).toBeLessThan(0);
+		expect(service.revision()).toBeGreaterThan(revision);
+		expect(settingsHash(settings, 'model')).toBe(hash);
+		expect(changed).toHaveBeenCalled();
+		settings.centring = true;
+		service.centringChanged();
+		expect(service.noteVectors().vectors.slice(0, 384)).toEqual(centred);
+		await service.stop();
+	});
+});
+
+describe('centring with a local model', () => {
+	it('uses the same mode for notes, passages and queries without embedding stored notes again', async () => {
+		const { MODELS, INDEX_FORMAT_VERSION } = await import('@semanticatlas/core');
+		const settings = { ...DEFAULT_SETTINGS.index, enabled: true, onMobile: true };
+		const spec = MODELS[settings.model as keyof typeof MODELS];
+		const records = [vector(0.8, 0.6), vector(0.6, 0.8)].map((v, i) => ({
+			id: `${i}.md`, hash: 'x', title: `Note ${i}`, vector: v,
+			chunks: [{ start: 0, end: 4, headings: [], tokens: 1, vector: v }], lang: null,
+		}));
+		const store = {
+			meta: async () => ({ formatVersion: INDEX_FORMAT_VERSION, modelId: spec.id, settingsHash: settingsHash(settings, spec.assets.weights.sha256) }),
+			allNotes: async () => records, hashes: async () => new Map(), clear: vi.fn(), close: vi.fn(),
+		};
+		mocks.indexStore.mockResolvedValue(store);
+		mocks.modelStore.mockResolvedValue({
+			listFiles: async () => Object.values(spec.assets).map((asset) => ({ sha256: asset.sha256 })),
+			getFile: async () => new Uint8Array([0]), close: vi.fn(),
+		});
+		const app = {
+			vault: { getMarkdownFiles: () => [], adapter: { exists: async () => false } },
+			workspace: { getActiveFile: () => null }, loadLocalStorage: () => 'vault',
+		} as unknown as App;
+		vi.stubGlobal('Worker', class {});
+		try {
+			const index = new IndexingService(app, () => settings, logger);
+			await index.start();
+			await vi.waitFor(() => expect(index.getState()).toMatchObject({ phase: 'ready', message: '' }));
+			const centredQuery = await index.embedText('query');
+			const centredPassage = (await index.searchPassages('query', 2))[0]!;
+			expect((await index.search('query', 2))[0]!.id).toBe('0.md');
+			expect(centredQuery[1]).toBeLessThan(0);
+			settings.centring = false;
+			index.centringChanged();
+			expect(await index.embedText('query')).toEqual(vector(1, 0));
+			expect(index.noteVectors().vectors.slice(0, 384)).toEqual(records[0]!.vector);
+			const rawPassage = (await index.searchPassages('query', 2))[0]!;
+			expect(rawPassage.id).toBe('0.md');
+			expect(rawPassage.score).toBeCloseTo(0.8, 5);
+			expect(rawPassage.score).not.toBeCloseTo(centredPassage.score, 2);
+			expect((await index.search('query', 2))[0]!.id).toBe('0.md');
+			expect(mocks.embedNotes).not.toHaveBeenCalled();
+			expect(store.clear).not.toHaveBeenCalled();
+			await index.stop();
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+});
+
+describe('interest axes', () => {
+	it('invalidates cached axes when the vector revision changes', async () => {
+		let revision = 1;
+		const embedText = vi.fn(async () => vector(revision, 0));
+		const index = { revision: () => revision, embedText };
+		const analysis = new AnalysisService({ index, settings: () => ({ ...DEFAULT_SETTINGS.analysis, axes: [{ name: 'Plants', description: '' }] }) } as unknown as AnalysisDeps);
+		expect((await analysis.axes())[0]!.vector[0]).toBe(1);
+		await analysis.axes();
+		expect(embedText).toHaveBeenCalledTimes(1);
+		revision = 2;
+		expect((await analysis.axes())[0]!.vector[0]).toBe(2);
+		expect(embedText).toHaveBeenCalledTimes(2);
+	});
+
+	it('restarts all axes when a revision changes during embedding', async () => {
+		let revision = 1;
+		const embedText = vi.fn(async (text: string) => {
+			if (text === 'B' && revision === 1) revision = 2;
+			return vector(revision, 0);
+		});
+		const index = { revision: () => revision, embedText };
+		const axes = [{ name: 'A', description: '' }, { name: 'B', description: '' }];
+		const analysis = new AnalysisService({ index, settings: () => ({ ...DEFAULT_SETTINGS.analysis, axes }) } as unknown as AnalysisDeps);
+		expect((await analysis.axes()).map((axis) => axis.vector[0])).toEqual([2, 2]);
+		expect(embedText).toHaveBeenCalledTimes(4);
+	});
+});

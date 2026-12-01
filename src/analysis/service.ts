@@ -10,13 +10,14 @@ import engineWasm from '@semanticatlas/engine/engine.wasm';
 import analysisWorkerCode from 'virtual:analysis-worker';
 import type { IndexingService } from '../indexing/service';
 import type { Logger } from '../log';
-import type { AnalysisSettings, IndexSettings, Judgement, LlmSettings, ManualName, Verdict } from '../settings/schema';
+import type { AnalysisSettings, DateSource, IndexSettings, Judgement, LlmSettings, ManualName, Verdict } from '../settings/schema';
 import { answerText, llmRequest } from '../llm/client';
 import { categoryValues, sharedWords, type NoteFacts } from '../explorer/variables';
 import { collectRelations } from '../adapter/collect';
 import { linkResolver, readNotes } from '../adapter/vault';
 import { docOf, type NoteDoc } from './docs';
 import { applyNames, nameCluster, namedClusters, toPrevious, toSnapshot } from './snapshot';
+import { dateFromSource } from './dates';
 
 export type AnalysisPhase = 'idle' | 'waiting' | 'running' | 'ready' | 'skipped' | 'error';
 
@@ -50,12 +51,6 @@ const FIRST_DELAY = 3000;
 const CHANGE_DELAY = 30_000;
 const MAX_TEXT = 2000;
 
-const parseDate = (value: unknown): number | undefined => {
-	if (typeof value !== 'string' && typeof value !== 'number') return undefined;
-	const t = typeof value === 'number' ? value : Date.parse(value);
-	return Number.isFinite(t) ? t : undefined;
-};
-
 export class AnalysisService {
 	private state: AnalysisState = { phase: 'idle', message: '', ms: 0, at: 0 };
 	private current: AnalysisResult | null = null;
@@ -68,6 +63,7 @@ export class AnalysisService {
 	private client: AnalysisClient | null = null;
 	private workerUrl: string | null = null;
 	private readonly axisCache = new Map<string, Float32Array>();
+	private axisRevision = -1;
 	/** Text of each analysed note (title and start of the body) and word document frequencies. */
 	private texts = new Map<string, string>();
 	private docFreq = new Map<string, number>();
@@ -125,14 +121,28 @@ export class AnalysisService {
 				const revision = index.revision();
 				const { result, ms } = await this.analyse();
 				if (this.stopped) return;
-				this.current = result;
-				this.analysedRevision = revision;
+				if (revision !== index.revision()) {
+					this.again = true;
+					continue;
+				}
 				if (result.skipped) {
+					this.current = result;
+					this.analysedRevision = revision;
 					this.set({ phase: 'skipped', message: result.skipped, ms, at: Date.now() });
 				} else {
 					const names = applyNames(result, this.deps.settings().names);
 					await index.indexStore()?.setAnalysis(toSnapshot(result, Date.now()));
+					if (revision !== index.revision()) {
+						this.again = true;
+						continue;
+					}
 					await this.saveNamesIfChanged(names);
+					if (revision !== index.revision()) {
+						this.again = true;
+						continue;
+					}
+					this.current = result;
+					this.analysedRevision = revision;
 					log.debug(`analysis: ${result.notes.size} notes, ${result.clusters.length} clusters in ${Math.round(ms)} ms`);
 					this.set({ phase: 'ready', message: '', ms, at: Date.now() });
 				}
@@ -396,18 +406,13 @@ export class AnalysisService {
 	}
 
 	/** Date of each analysed note, from the chosen source. */
-	dates(): Map<string, number> {
+	dates(source: DateSource = this.deps.settings().dateSource, property: string = this.deps.indexSettings().dateProperty): Map<string, number> {
 		const { app } = this.deps;
-		const source = this.deps.settings().dateSource;
-		const property = this.deps.indexSettings().dateProperty;
 		const out = new Map<string, number>();
 		for (const id of this.current?.notes.keys() ?? []) {
 			const file = app.vault.getFileByPath(id);
 			if (!(file instanceof TFile)) continue;
-			let t: number | undefined;
-			if (source === 'created') t = file.stat.ctime;
-			else if (source === 'modified') t = file.stat.mtime;
-			else if (property) t = parseDate(app.metadataCache.getFileCache(file)?.frontmatter?.[property]);
+			const t = dateFromSource(source, property, file.stat, source === 'property' && property ? app.metadataCache.getFileCache(file)?.frontmatter : undefined);
 			if (t !== undefined) out.set(id, t);
 		}
 		return out;
@@ -428,21 +433,26 @@ export class AnalysisService {
 
 	/** The interest axes, embedded by the model (each text once). */
 	async axes(): Promise<Axis[]> {
-		const out: Axis[] = [];
-		const seen = new Set<string>();
-		for (const axis of this.deps.settings().axes) {
-			// An axis without a name is being written; two axes with the same name are one.
-			if (axis.name === '' || seen.has(axis.name)) continue;
-			seen.add(axis.name);
-			const text = axis.description.trim() === '' ? axis.name : `${axis.name}. ${axis.description}`;
-			let vector = this.axisCache.get(text);
-			if (!vector) {
-				vector = await this.deps.index.embedText(text);
-				this.axisCache.set(text, vector);
+		for (;;) {
+			const revision = this.deps.index.revision();
+			if (this.axisRevision !== revision) {
+				this.axisCache.clear();
+				this.axisRevision = revision;
 			}
-			out.push({ id: axis.name, vector });
+			const out: Axis[] = [];
+			const seen = new Set<string>();
+			for (const axis of this.deps.settings().axes) {
+				// An axis without a name is being written; two axes with the same name are one.
+				if (axis.name === '' || seen.has(axis.name)) continue;
+				seen.add(axis.name);
+				const text = axis.description.trim() === '' ? axis.name : `${axis.name}. ${axis.description}`;
+				const vector = this.axisCache.get(text) ?? await this.deps.index.embedText(text);
+				if (revision !== this.deps.index.revision()) break;
+				this.axisCache.set(text, vector);
+				out.push({ id: axis.name, vector });
+			}
+			if (revision === this.deps.index.revision()) return out;
 		}
-		return out;
 	}
 
 	/** Forgets the result (after the data was cleared). */
@@ -450,6 +460,7 @@ export class AnalysisService {
 		this.current = null;
 		this.analysedRevision = -1;
 		this.axisCache.clear();
+		this.axisRevision = -1;
 		this.set({ phase: 'idle', message: '', ms: 0, at: 0 });
 	}
 

@@ -1,8 +1,9 @@
 import { App, Notice, Platform, PluginSettingTab, SecretComponent, Setting } from 'obsidian';
 import { DEFAULT_MODEL, MODELS, type ModelSpec } from '@semanticatlas/core';
 import { threadsFor } from '../indexing/threads';
+import { GRAPH_KEY_OPTIONS, type GraphKeys } from '../views/graph-keyboard';
 import type SemanticAtlasPlugin from '../main';
-import type { AnalysisSettings, Axis, DateSource, IndexSettings, LlmProvider, LlmSettings } from './schema';
+import { RIBBON_ACTIONS, type AnalysisSettings, type Axis, type DateSource, type IndexSettings, type LlmProvider, type LlmSettings } from './schema';
 
 const lines = (text: string): string[] =>
 	text
@@ -40,9 +41,63 @@ export class SemanticAtlasSettingTab extends PluginSettingTab {
 					}),
 			);
 
+		new Setting(containerEl)
+			.setName(t('settings.show3dWidget.name'))
+			.setDesc(t('settings.show3dWidget.desc'))
+			.addToggle((toggle) => toggle
+				.setValue(this.plugin.settings.show3dWidget)
+				.setDisabled(this.plugin.settingsReadOnly)
+				.onChange(async (value) => {
+					this.plugin.settings.show3dWidget = value;
+					this.plugin.update3dWidgetVisibility();
+					await this.plugin.saveSettings();
+				}));
+
 		this.displayIndex(containerEl);
+		this.displayRibbon(containerEl);
+		this.displayGraphKeys(containerEl);
 		this.displayAnalysis(containerEl);
 		this.displayLlm(containerEl);
+	}
+
+	private displayRibbon(el: HTMLElement): void {
+		const t = this.plugin.t;
+		new Setting(el).setName(t('settings.ribbon.heading')).setHeading();
+		for (const action of RIBBON_ACTIONS) {
+			new Setting(el)
+				.setName(t(`settings.ribbon.${action}`))
+				.addToggle((toggle) => toggle
+					.setValue(this.plugin.settings.ribbon[action])
+					.setDisabled(this.plugin.settingsReadOnly)
+					.onChange(async (value) => {
+						this.plugin.settings.ribbon = { ...this.plugin.settings.ribbon, [action]: value };
+						this.plugin.updateRibbonVisibility();
+						await this.plugin.saveSettings();
+					}));
+		}
+	}
+
+	private displayGraphKeys(el: HTMLElement): void {
+		const t = this.plugin.t;
+		new Setting(el).setName(t('settings.graphKeys.heading')).setHeading();
+		for (const key of ['previous', 'next'] as const) {
+			const other: keyof GraphKeys = key === 'previous' ? 'next' : 'previous';
+			new Setting(el)
+				.setName(t(`settings.graphKeys.${key}`))
+				.setDesc(t('settings.graphKeys.desc'))
+				.addDropdown((dropdown) => {
+					for (const letter of GRAPH_KEY_OPTIONS) dropdown.addOption(letter, letter.toUpperCase());
+					dropdown.setValue(this.plugin.settings.graphKeys[key]).setDisabled(this.plugin.settingsReadOnly).onChange(async (value) => {
+						if (value === this.plugin.settings.graphKeys[other]) {
+							dropdown.setValue(this.plugin.settings.graphKeys[key]);
+							new Notice(t('settings.graphKeys.distinct'));
+							return;
+						}
+						this.plugin.settings.graphKeys = { ...this.plugin.settings.graphKeys, [key]: value };
+						await this.plugin.saveSettings();
+					});
+				});
+		}
 	}
 
 	private displayLlm(el: HTMLElement): void {
@@ -198,6 +253,10 @@ export class SemanticAtlasSettingTab extends PluginSettingTab {
 		/** Saves a change; `restart` rebuilds what depends on it. */
 		const update = async (patch: Partial<IndexSettings>, restart: boolean): Promise<void> => {
 			plugin.settings.index = { ...plugin.settings.index, ...patch };
+			if (patch.centring !== undefined) {
+				plugin.analysis.reset();
+				plugin.index.centringChanged();
+			}
 			await plugin.saveSettings();
 			if (restart) await plugin.index.start();
 		};
@@ -277,6 +336,17 @@ export class SemanticAtlasSettingTab extends PluginSettingTab {
 					.setDisabled(readOnly)
 					.onChange(async (value) => {
 						await update({ onMobile: value }, true);
+					}),
+			);
+		new Setting(el)
+			.setName(t('settings.centring.name'))
+			.setDesc(t('settings.centring.desc'))
+			.addToggle((toggle) =>
+				toggle
+					.setValue(plugin.settings.index.centring)
+					.setDisabled(readOnly)
+					.onChange(async (value) => {
+						await update({ centring: value }, false);
 					}),
 			);
 		new Setting(el)
