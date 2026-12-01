@@ -40,6 +40,7 @@ import { SUBMAP_KINDS, SUBMAP_MAX, SUBMAP_MIN, subsetFor, type SubmapKind } from
 import { encodeColours } from '../explorer/encoding';
 import { selectionCanvas, selectionOutline } from '../explorer/export';
 import { CATEGORY_BY, NUMBER_BY, SIZE_BY, sizeValues, type ColourBy, type SizeBy, type VariableContext } from '../explorer/variables';
+import { walkNext } from '../discovery/algorithms';
 
 export const VIEW_TYPE_EXPLORER = 'semantic-atlas-explorer';
 
@@ -123,6 +124,7 @@ interface ExplorerState extends Record<string, unknown> {
 	edges: ExplorerEdgeKind[];
 	/** Seconds between two steps of the drift (0.1 to 10). */
 	delay: number;
+	driftStyle: 'close' | 'adventurous';
 	panel: Panel;
 	/** Suggestions about the selected note only. */
 	aroundSelection: boolean;
@@ -132,7 +134,7 @@ interface ExplorerState extends Record<string, unknown> {
 	spaceWidget: SpaceWidget;
 }
 
-const DEFAULT_STATE: ExplorerState = { mode: '2d', layout: 'tsne', colourBy: 'cluster', sizeBy: 'pagerank', edges: ['link', 'embed', 'property'], delay: 1.5, panel: 'note', aroundSelection: false, physics: { ...DEFAULT_PHYSICS }, spaceEnvironment: { grid: true, stars: true }, spaceDisplay: { ...DEFAULT_SPACE_DISPLAY }, spaceWidget: 'cube' };
+const DEFAULT_STATE: ExplorerState = { mode: '2d', layout: 'tsne', colourBy: 'cluster', sizeBy: 'pagerank', edges: ['link', 'embed', 'property'], delay: 1.5, driftStyle: 'close', panel: 'note', aroundSelection: false, physics: { ...DEFAULT_PHYSICS }, spaceEnvironment: { grid: true, stars: true }, spaceDisplay: { ...DEFAULT_SPACE_DISPLAY }, spaceWidget: 'cube' };
 const COLOUR_BY: readonly ColourBy[] = [...CATEGORY_BY, ...NUMBER_BY];
 
 export class ExplorerLeafView extends ItemView {
@@ -214,6 +216,7 @@ export class ExplorerLeafView extends ItemView {
 			if (SIZE_BY.includes(s.sizeBy as SizeBy)) this.state.sizeBy = s.sizeBy as SizeBy;
 			if (Array.isArray(s.edges)) this.state.edges = s.edges.filter((e): e is ExplorerEdgeKind => EDGE_KINDS.includes(e));
 			if (typeof s.delay === 'number' && Number.isFinite(s.delay)) this.state.delay = Math.min(10, Math.max(0.1, s.delay));
+			if (s.driftStyle === 'close' || s.driftStyle === 'adventurous') this.state.driftStyle = s.driftStyle;
 			if (PANELS.includes(s.panel as Panel)) this.state.panel = s.panel as Panel;
 			if (typeof s.aroundSelection === 'boolean') this.state.aroundSelection = s.aroundSelection;
 			if (typeof s.spaceEnvironment === 'object' && s.spaceEnvironment !== null) {
@@ -719,6 +722,14 @@ export class ExplorerLeafView extends ItemView {
 			else this.startDrift();
 			this.renderToolbar(true);
 			this.renderNavigation();
+		});
+		const styleLabel = drift.createEl('label', { text: `${this.t('explorer.driftStyle')} ` });
+		const style = styleLabel.createEl('select', { cls: 'dropdown' });
+		for (const value of ['close', 'adventurous'] as const) style.createEl('option', { value, text: this.t(`explorer.driftStyle.${value}`) });
+		style.value = this.state.driftStyle;
+		style.addEventListener('change', () => {
+			this.state.driftStyle = style.value === 'adventurous' ? 'adventurous' : 'close';
+			this.save();
 		});
 		const l = drift.createEl('label');
 		l.appendText(`${this.t('explorer.delay')} `);
@@ -1286,7 +1297,16 @@ export class ExplorerLeafView extends ItemView {
 		const index = new Map(this.ids.map((id, i) => [id, i]));
 		const visited = new Set(this.drift.path.map((p) => index.get(p.id)!));
 		const current = index.get(this.drift.path[this.drift.path.length - 1]!.id)!;
-		const step = driftStep(current, result.knn, visited);
+		let step = driftStep(current, result.knn, visited);
+		if (this.state.driftStyle === 'adventurous') {
+			const { k, neighbours, similarities } = result.knn;
+			const hits = Array.from({ length: k }, (_, i) => i).flatMap((i) => {
+				const next = neighbours[current * k + i];
+				if (next === undefined || next >= this.ids.length || next === current) return [];
+				return [{ id: String(next), next, similarity: similarities[current * k + i] ?? 0 }];
+			});
+			step = walkNext(hits, new Set([...visited].map(String)), true) ?? step;
+		}
 		if (!step) {
 			this.renderToolbar(true);
 			this.renderNavigation();

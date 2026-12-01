@@ -85,7 +85,7 @@ Your decisions are saved in the plugin's settings (they follow renamed notes) an
 
 ## Drift
 
-**Drift** walks from the selected note (or a random one) to the most similar note not visited yet, one step every 0.1 to 10 seconds (**Step**); the camera follows smoothly in 2D and 3D (unless reduced motion is enabled). The path is listed with the similarity of each step and can be copied as a list of links.
+**Drift** walks from the selected note (or a random one), one step every 0.1 to 10 seconds (**Step**); the camera follows smoothly in 2D and 3D (unless reduced motion is enabled). **Walk: Close** follows the most similar unvisited neighbour as before. **Adventurous** chooses at random among less-close unvisited neighbours, falling back to the close walk if needed. The path is listed with the similarity of each step and can be copied as a list of links. The walk style is saved with the view.
 
 ## Sub-maps
 

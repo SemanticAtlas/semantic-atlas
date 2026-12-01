@@ -6,6 +6,7 @@ import { passageResultKey } from '../indexing/passage-results';
 import type { NoteHit } from '../indexing/service';
 import { HydeModal } from './hyde-modal';
 import { IndexProgress } from './index-progress';
+import { AnswerModal } from './answer-modal';
 
 export const VIEW_TYPE_SEARCH = 'semantic-atlas-search';
 const MAX_HISTORY = 30;
@@ -236,11 +237,16 @@ export class SemanticSearchView extends ItemView {
 		}
 		body.createEl('p', { cls: 'semantic-atlas-message', text: this.plugin.t('search.searching') });
 		try {
+			const revision = this.plugin.index.revision();
 			const semanticQuery = this.hyde?.query === query ? this.hyde.text : undefined;
 			const hits = this.state.mode === 'passages'
 				? await this.plugin.index.searchPassages(query, this.state.limit, semanticQuery)
 				: await this.plugin.index.search(query, this.state.limit, semanticQuery);
 			if (ticket !== this.ticket || this.body !== body) return;
+			if (revision !== this.plugin.index.revision()) {
+				this.scheduleSearch(0);
+				return;
+			}
 			body.empty();
 			this.renderHyde(body, query);
 			const results = hits.flatMap((hit) => {
@@ -257,6 +263,17 @@ export class SemanticSearchView extends ItemView {
 			}
 			const copy = body.createEl('button', { text: this.plugin.t('search.copySelected') });
 			const copySources = body.createEl('button', { text: this.plugin.t('search.copySources') });
+			const answer = body.createEl('button', { text: this.plugin.t('answer.action') });
+			answer.addEventListener('click', () => {
+				if (revision !== this.plugin.index.revision()) {
+					new Notice(this.plugin.t('answer.changed'));
+					this.scheduleSearch(0);
+					return;
+				}
+				const selected = results.filter(({ key }) => this.selection.has(key));
+				const sources = (selected.length ? selected : results).slice(0, 5);
+				new AnswerModal(this.app, this.plugin, query, sources.map(({ hit }) => hit)).open();
+			});
 			const updateCopy = (): void => {
 				copy.disabled = this.selection.ordered(resultIds).length === 0;
 				copySources.disabled = copy.disabled;

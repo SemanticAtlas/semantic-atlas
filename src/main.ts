@@ -22,6 +22,7 @@ import { EditorSuggestions } from './views/editor-suggestions';
 import { BASES_VIEW_TYPE, SemanticBasesView } from './views/bases';
 import { IndexProgress } from './views/index-progress';
 import { performanceDefaults } from './settings/performance';
+import { DiscoveryModal } from './views/discovery';
 
 export default class SemanticAtlasPlugin extends Plugin {
 	override settings: SemanticAtlasSettings = { ...DEFAULT_SETTINGS };
@@ -115,6 +116,11 @@ export default class SemanticAtlasPlugin extends Plugin {
 				if (!checking) void this.openRandomClose(file);
 				return true;
 			},
+		});
+		this.addCommand({
+			id: 'discover-notes',
+			name: this.t('discovery.command'),
+			callback: () => new DiscoveryModal(this.app, this).open(),
 		});
 		this.addCommand({
 			id: 'pause-indexing',

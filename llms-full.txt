@@ -7,7 +7,7 @@ Map your Obsidian vault by meaning, not only by links:
 - explore global and local link graphs, with configurable note colours and sizes;
 - discover clusters, their central notes and bridges, compare them with folders and tags, and follow themes over time;
 - navigate 2D and 3D semantic maps, with configurable projections, colours, sizes, links and force simulation;
-- find related notes, search by meaning in a quick search or persistent sidebar, review suggested links and explore sub-maps or a path through nearby notes;
+- find related notes, search by meaning, rediscover older notes, review similar pairs and explore semantic paths;
 - compare notes and clusters with interest axes you define, and inspect the quality of the analysis.
 
 Notes are processed on your device by default. Optional language-model requests may send the information disclosed before sending to your chosen endpoint.
@@ -58,7 +58,7 @@ Run **Set up the semantic index** to choose whether to download or import the mo
 
 | Capability | Use |
 |---|---|
-| Network | Model files are downloaded only after confirmation: granite from `github.com` (release `granite-r2-q8_0-v1` of SemanticAtlas/semantic-atlas-models), redirected to `release-assets.githubusercontent.com`; optional Qwen3 (computers only) from `huggingface.co`, redirected to its CDN. The dialog shows the source, size and license; versions are fixed and SHA-256 is checked. You can import the files instead. No notes are sent for model download. An **optional language model**, off by default, sends up to 25 central note titles per cluster, axis names and existing cluster names to your configured endpoint only after you request naming and confirm the displayed information. Experimental HyDE sends the confirmed query, which may contain selected note text, to that endpoint. The settings test sends a short greeting prompt, without vault content, when you press Test. |
+| Network | Model files are downloaded only after confirmation: granite from `github.com` (release `granite-r2-q8_0-v1` of SemanticAtlas/semantic-atlas-models), redirected to `release-assets.githubusercontent.com`; optional Qwen3 (computers only) from `huggingface.co`, redirected to its CDN. The dialog shows the source, size and license; versions are fixed and SHA-256 is checked. You can import the files instead. No notes are sent for model download. An **optional language model**, off by default, sends up to 25 central note titles per cluster, axis names and existing cluster names to your configured endpoint only after you request naming and confirm the displayed information. Experimental HyDE sends the confirmed query, which may contain selected note text, to that endpoint. The settings test sends a short greeting prompt, without vault content, when you press Test. The optional source-backed answer sends the confirmed question, note paths and up to five excerpts to the configured endpoint. |
 | File system and storage | Reads notes through Obsidian and saves plugin settings in `data.json`. Models, index and analysis are stored in IndexedDB on this device. Opening an unresolved note in the link graph creates it; **Link** on a suggestion adds a link at the end of a note. Optional index sharing writes JSON files in a visible vault folder (**Semantic Atlas** by default) and removes obsolete index shards there. These files contain note paths, content hashes and vectors, not note text; they are subject to your vault's sync. |
 | Clipboard | Writes links or explicitly selected sources and excerpts when you choose to copy them. Never reads the clipboard. |
 | Other capabilities | WebAssembly and Web Workers bundled in `main.js`, IndexedDB, Canvas 2D and WebGL 2 for the 3D view. The optional language model can use a key stored in Obsidian's secret storage. |
@@ -113,6 +113,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Discovery: random notes, a daily selection by modification date, semantic bridges and review of near-duplicate candidates.
+- An adventurous semantic walk in the explorer and optional source-backed answers from selected search results, with an exact-prompt preview.
 - Test the configured language model with a short JSON chat request that contains no vault content.
 - Live indexing activity and progress in the status bar, ribbon, settings and semantic views, including on mobile.
 - Automatic, Economy, Balanced, Performance and Custom resource presets for indexing threads and shadows in new 3D views; existing manual threads and saved views are preserved.
@@ -335,7 +337,7 @@ Your decisions are saved in the plugin's settings (they follow renamed notes) an
 
 ## Drift
 
-**Drift** walks from the selected note (or a random one) to the most similar note not visited yet, one step every 0.1 to 10 seconds (**Step**); the camera follows smoothly in 2D and 3D (unless reduced motion is enabled). The path is listed with the similarity of each step and can be copied as a list of links.
+**Drift** walks from the selected note (or a random one), one step every 0.1 to 10 seconds (**Step**); the camera follows smoothly in 2D and 3D (unless reduced motion is enabled). **Walk: Close** follows the most similar unvisited neighbour as before. **Adventurous** chooses at random among less-close unvisited neighbours, falling back to the close walk if needed. The path is listed with the similarity of each step and can be copied as a list of links. The walk style is saved with the view.
 
 ## Sub-maps
 
@@ -609,6 +611,7 @@ The vectors are exactly the same with any thread count. In the test above, Qwen3
 | **Open semantic search** | Open a persistent sidebar with expandable passage previews and query history. |
 | **Search selection by meaning** | Search the text selected in the editor in that sidebar. |
 | **Open a random close note** | Opens one of the 10 notes closest to the active note. |
+| **Discover and rediscover notes** | Open a random note, see a daily selection, find a semantic bridge or review near-duplicates. |
 | **Pause indexing** / **Resume indexing** | Stops or restarts the background work. |
 | **Clear all data of the plugin** | Deletes this vault's index, and optionally the model, from this device. |
 
@@ -626,6 +629,18 @@ To start from a passage, select text in an editor and run **Find notes related t
 In an indexed note, **Insert a related-note link** offers up to 30 semantically close notes that are not already linked in either direction. Filter the list by path and choose one to insert its link at the cursor. This is an explicit command, not automatic inline completion; if text is selected, the link is inserted after it rather than replacing it.
 
 In **Semantic search**, results update as you type. Choose **Notes** for hybrid semantic and keyword ranking or **Passages** for individual passages ranked by semantic similarity; several passages may come from one note. Choose up to 20, 50 or 100 results. Passage search requires the local model and passage vectors: shared snapshots contain note vectors only. Expand a result to inspect its matching passage, click its title to open the note, or drag the title into the editor as a link. Press Enter to add a query to the history; the previous and next buttons navigate it and preserve an unfinished query. The query, mode, limit and up to 30 remembered searches are saved in the Obsidian workspace layout. The existing **Search by meaning** command remains available as a quick search.
+
+### Discover and rediscover
+
+Run **Discover and rediscover notes**. Choose a random note from the vault, one of the ten nearest to the starting note, the older half by modification date, or a note from a smaller semantic cluster. Choose the starting note in the bridge controls; it defaults to the active note. The latter two semantic modes require an up-to-date index or analysis. Small clusters are not a measure of how often you visit a theme.
+
+**Today's rediscoveries** selects up to five notes from the older half by modification date, consistently for the same day and unchanged vault. Reading history is not tracked, and nothing appears or notifies you automatically. **Bridge between two notes** finds a shortest path by hop count in the undirected semantic-neighbour graph, not necessarily a meaningful explanation; disconnected notes have no path. **Review similar notes** lists the near-duplicate candidates from the analysis. Similarity is not proof: translations and related notes may appear, and nothing is merged or deleted.
+
+### Question your vault
+
+Search for a question and choose **Ask about these sources**. The modal shows excerpts of at most 1,200 characters from up to five selected results, or the first five if none are selected. This retrieval is local and works without a language model. Passage results use the matched passages; when no passage is available, the beginning of the note body is used instead, with front matter omitted.
+
+With an optional language model configured, the complete prompt, question, note paths and excerpts, destination and model are displayed before **Send question and excerpts**. This sends that information to the configured endpoint, which may be remote and charge for the request. The model's generated answer and numbered citations are not verified: check the linked sources, and treat notes and model output as untrusted. No response or source is saved automatically. If a source or index changes before sending, search again.
 
 Select results with their checkboxes and choose **Copy selected links** to copy a Markdown list in result order. **Copy selected sources with excerpts** instead copies the links and matching passages, truncated to 4,000 characters each. If no passage is available it copies the first 4,000 characters of the note's Markdown, including any front matter. Nothing is sent to an AI automatically. Check the contents before pasting them elsewhere. The selection is cleared when the query or result mode changes or the view closes.
 

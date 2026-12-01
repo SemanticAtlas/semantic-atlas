@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Discovery: random notes, a daily selection by modification date, semantic bridges and review of near-duplicate candidates.
+- An adventurous semantic walk in the explorer and optional source-backed answers from selected search results, with an exact-prompt preview.
 - Test the configured language model with a short JSON chat request that contains no vault content.
 - Live indexing activity and progress in the status bar, ribbon, settings and semantic views, including on mobile.
 - Automatic, Economy, Balanced, Performance and Custom resource presets for indexing threads and shadows in new 3D views; existing manual threads and saved views are preserved.

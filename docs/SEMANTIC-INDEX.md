@@ -57,6 +57,7 @@ The vectors are exactly the same with any thread count. In the test above, Qwen3
 | **Open semantic search** | Open a persistent sidebar with expandable passage previews and query history. |
 | **Search selection by meaning** | Search the text selected in the editor in that sidebar. |
 | **Open a random close note** | Opens one of the 10 notes closest to the active note. |
+| **Discover and rediscover notes** | Open a random note, see a daily selection, find a semantic bridge or review near-duplicates. |
 | **Pause indexing** / **Resume indexing** | Stops or restarts the background work. |
 | **Clear all data of the plugin** | Deletes this vault's index, and optionally the model, from this device. |
 
@@ -74,6 +75,18 @@ To start from a passage, select text in an editor and run **Find notes related t
 In an indexed note, **Insert a related-note link** offers up to 30 semantically close notes that are not already linked in either direction. Filter the list by path and choose one to insert its link at the cursor. This is an explicit command, not automatic inline completion; if text is selected, the link is inserted after it rather than replacing it.
 
 In **Semantic search**, results update as you type. Choose **Notes** for hybrid semantic and keyword ranking or **Passages** for individual passages ranked by semantic similarity; several passages may come from one note. Choose up to 20, 50 or 100 results. Passage search requires the local model and passage vectors: shared snapshots contain note vectors only. Expand a result to inspect its matching passage, click its title to open the note, or drag the title into the editor as a link. Press Enter to add a query to the history; the previous and next buttons navigate it and preserve an unfinished query. The query, mode, limit and up to 30 remembered searches are saved in the Obsidian workspace layout. The existing **Search by meaning** command remains available as a quick search.
+
+### Discover and rediscover
+
+Run **Discover and rediscover notes**. Choose a random note from the vault, one of the ten nearest to the starting note, the older half by modification date, or a note from a smaller semantic cluster. Choose the starting note in the bridge controls; it defaults to the active note. The latter two semantic modes require an up-to-date index or analysis. Small clusters are not a measure of how often you visit a theme.
+
+**Today's rediscoveries** selects up to five notes from the older half by modification date, consistently for the same day and unchanged vault. Reading history is not tracked, and nothing appears or notifies you automatically. **Bridge between two notes** finds a shortest path by hop count in the undirected semantic-neighbour graph, not necessarily a meaningful explanation; disconnected notes have no path. **Review similar notes** lists the near-duplicate candidates from the analysis. Similarity is not proof: translations and related notes may appear, and nothing is merged or deleted.
+
+### Question your vault
+
+Search for a question and choose **Ask about these sources**. The modal shows excerpts of at most 1,200 characters from up to five selected results, or the first five if none are selected. This retrieval is local and works without a language model. Passage results use the matched passages; when no passage is available, the beginning of the note body is used instead, with front matter omitted.
+
+With an optional language model configured, the complete prompt, question, note paths and excerpts, destination and model are displayed before **Send question and excerpts**. This sends that information to the configured endpoint, which may be remote and charge for the request. The model's generated answer and numbered citations are not verified: check the linked sources, and treat notes and model output as untrusted. No response or source is saved automatically. If a source or index changes before sending, search again.
 
 Select results with their checkboxes and choose **Copy selected links** to copy a Markdown list in result order. **Copy selected sources with excerpts** instead copies the links and matching passages, truncated to 4,000 characters each. If no passage is available it copies the first 4,000 characters of the note's Markdown, including any front matter. Nothing is sent to an AI automatically. Check the contents before pasting them elsewhere. The selection is cleared when the query or result mode changes or the view closes.
 

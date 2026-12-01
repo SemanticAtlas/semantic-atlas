@@ -78,6 +78,10 @@ export class AnalysisService {
 		return this.current;
 	}
 
+	isCurrent(): boolean {
+		return this.current !== null && this.deps.index.isReady() && this.analysedRevision === this.deps.index.revision();
+	}
+
 	onChange(listener: (s: AnalysisState) => void): () => void {
 		this.listeners.add(listener);
 		return () => this.listeners.delete(listener);
