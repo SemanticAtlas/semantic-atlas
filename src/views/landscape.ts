@@ -14,6 +14,8 @@ import { axisTable } from '../analysis/tables';
 import { TimeDetails } from '../analysis/time-details';
 import { TimeDetailModal } from './time-detail-modal';
 import { renderTimeTable } from './time-table';
+import { renderTimeChart } from './time-chart';
+import { renderMeter } from './visual-meter';
 import { inDateRange, landscapeGroups, landscapeGrowth, titleMatches, type LandscapeColour } from '../analysis/landscape-groups';
 import type { DateSource } from '../settings/schema';
 
@@ -111,6 +113,7 @@ export class LandscapeView extends ItemView {
 		this.body = contentEl.createDiv({ cls: 'semantic-atlas-landscape-body', attr: { role: 'tabpanel' } });
 		this.register(installGraphKeyboard(this.body, () => this.plugin.settings.graphKeys));
 		this.quality = contentEl.createEl('details', { cls: 'semantic-atlas-quality' });
+		this.quality.open = this.state.tab === 'map';
 		this.register(this.plugin.analysis.onChange(() => this.render(false)));
 		this.register(this.plugin.index.onChange((s) => {
 			progress.update(s);
@@ -232,6 +235,7 @@ export class LandscapeView extends ItemView {
 	private selectTab(tab: Tab): void {
 		if (tab === this.state.tab) return;
 		this.state.tab = tab;
+		if (this.quality) this.quality.open = tab === 'map';
 		this.app.workspace.requestSaveLayout();
 		this.render(true);
 	}
@@ -353,6 +357,7 @@ export class LandscapeView extends ItemView {
 			if (summary) card.createEl('p', { cls: 'semantic-atlas-cluster-summary', text: summary });
 			const facts = card.createEl('p', { cls: 'semantic-atlas-cluster-facts' });
 			facts.appendText(`${this.t('clusters.notes', { count: c.size })} · ${this.t('clusters.stability', { percent: Math.round(c.stability * 100) })}`);
+			renderMeter(card, c.stability * 100, 0, 100, this.t('clusters.stabilityMeter'), this.t('visual.unavailable'));
 			const connectors = c.members.filter((id) => result.notes.get(id)?.role === 'connector').length;
 			if (connectors > 0) facts.appendText(` · ${this.t('clusters.connectors', { count: connectors })}`);
 			if (c.stability < 0.6) card.createEl('p', { cls: 'semantic-atlas-warning', text: this.t('clusters.unstable') });
@@ -361,13 +366,19 @@ export class LandscapeView extends ItemView {
 				card.createEl('p', { cls: 'semantic-atlas-cluster-terms', text: c.terms.join(', ') });
 			}
 			card.createEl('p', { cls: 'semantic-atlas-label', text: this.t('clusters.members') });
+			card.createEl('p', { cls: 'semantic-atlas-message', text: this.t('clusters.membersHelp') });
+			const member = (parent: HTMLElement, id: string): void => {
+				const li = parent.createEl('li');
+				this.noteLink(li, id);
+				renderMeter(li, result.notes.get(id)?.centrality ?? Number.NaN, -1, 1, this.t('clusters.centrality', { note: this.app.vault.getFileByPath(id)?.basename ?? id }), this.t('visual.unavailable'));
+			};
 			const ul = card.createEl('ul');
-			for (const id of c.members.slice(0, MEMBERS_SHOWN)) this.noteLink(ul.createEl('li'), id);
+			for (const id of c.members.slice(0, MEMBERS_SHOWN)) member(ul, id);
 			if (c.members.length > MEMBERS_SHOWN) {
 				const more = card.createEl('details');
 				more.createEl('summary', { text: this.t('clusters.more', { count: c.members.length - MEMBERS_SHOWN }) });
 				const rest = more.createEl('ul');
-				for (const id of c.members.slice(MEMBERS_SHOWN)) this.noteLink(rest.createEl('li'), id);
+				for (const id of c.members.slice(MEMBERS_SHOWN)) member(rest, id);
 			}
 		}
 	}
@@ -476,6 +487,7 @@ export class LandscapeView extends ItemView {
 		const table = landscapeGrowth(groups, dates, this.state.period, allowed);
 		if (table.periods.length === 0) body.createEl('p', { text: this.t('time.noDates') });
 		const details = new TimeDetails(groups, dates, this.state.period, allowed);
+		renderTimeChart(body, table, this.plugin.t);
 		renderTimeTable(body, table, this.plugin.t, (group, period) => {
 			new TimeDetailModal(this.app, this.plugin.t, { result, groups, mode: this.state.colour, details, group, period }).open();
 		});
@@ -612,7 +624,7 @@ export class LandscapeView extends ItemView {
 			for (const hit of table.top.get(axis) ?? []) {
 				const li = ul.createEl('li');
 				this.noteLink(li, hit.id);
-				li.appendText(` (${Math.round(hit.centile)})`);
+				renderMeter(li, hit.centile, 0, 100, this.t('axes.centileMeter', { note: this.app.vault.getFileByPath(hit.id)?.basename ?? hit.id, axis }), this.t('visual.unavailable'));
 			}
 		}
 	}
@@ -632,15 +644,17 @@ export class LandscapeView extends ItemView {
 		const fmt = (x: number): string => x.toLocaleString(undefined, { maximumFractionDigits: 2, minimumFractionDigits: 2 });
 		el.createEl('p', { cls: 'semantic-atlas-message', text: this.t('quality.help') });
 		const ul = el.createEl('ul');
-		const item = (text: string, help?: string): void => {
+		const item = (text: string, help?: string): HTMLElement => {
 			const li = ul.createEl('li', { text });
 			if (help) li.createDiv({ cls: 'semantic-atlas-message', text: help });
+			return li;
 		};
 		item(this.t('quality.notes', { count: q.notes }));
 		item(this.t('quality.clusters', { count: q.clusters, merged: q.mergedClusters }));
-		item(this.t('quality.modularity', { value: fmt(q.modularity.value), level: this.t(`quality.level.${q.modularity.level}`) }), this.t('quality.modularity.help'));
-		item(this.t('quality.silhouette', { value: fmt(q.silhouette.value), level: this.t(`quality.level.${q.silhouette.level}`) }), this.t('quality.silhouette.help'));
-		item(this.t('quality.stability', { percent: Math.round(q.meanStability * 100) }));
+		const qualityLevel = (value: number, level: 'weak' | 'fair' | 'good'): string => Number.isFinite(value) ? this.t(`quality.level.${level}`) : this.t('visual.unavailable');
+		renderMeter(item(this.t('quality.modularityLabel', { level: qualityLevel(q.modularity.value, q.modularity.level) }), this.t('quality.modularity.help')), q.modularity.value, -1, 1, this.t('quality.modularityMeter'), this.t('visual.unavailable'));
+		renderMeter(item(this.t('quality.silhouetteLabel', { level: qualityLevel(q.silhouette.value, q.silhouette.level) }), this.t('quality.silhouette.help')), q.silhouette.value, -1, 1, this.t('quality.silhouetteMeter'), this.t('visual.unavailable'));
+		renderMeter(item(this.t('quality.stability', { percent: Math.round(q.meanStability * 100) })), q.meanStability * 100, 0, 100, this.t('quality.stabilityMeter'), this.t('visual.unavailable'));
 		const names = new Map(result.clusters.map((c) => [c.id, c.name]));
 		item(q.unstable.length > 0 ? this.t('quality.unstable', { names: q.unstable.map((id) => names.get(id) ?? String(id)).join(', ') }) : this.t('quality.noUnstable'));
 		item(this.t(q.hubs.correction === 'none' ? 'quality.hubsNone' : 'quality.hubs', { k: q.hubs.k, skewness: fmt(q.hubs.skewness) }));
@@ -660,7 +674,7 @@ export class LandscapeView extends ItemView {
 		for (const n of q.mostIsolated) {
 			const li = iso.createEl('li');
 			this.noteLink(li, n.id);
-			li.appendText(` (${fmt(n.isolation)})`);
+			renderMeter(li, n.isolation, 0, 2, this.t('quality.isolationMeter', { note: this.app.vault.getFileByPath(n.id)?.basename ?? n.id }), this.t('visual.unavailable'));
 		}
 		const at = this.plugin.analysis.getState().at;
 		if (at > 0) el.createEl('p', { cls: 'semantic-atlas-message', text: this.t('quality.when', { date: new Date(at).toLocaleString() }) });

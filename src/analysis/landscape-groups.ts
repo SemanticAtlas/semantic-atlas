@@ -45,6 +45,7 @@ export function inDateRange(timestamp: number | undefined, from: string, to: str
 	if (!from && !to) return true;
 	if (timestamp === undefined || !Number.isFinite(timestamp)) return false;
 	const date = new Date(timestamp);
+	if (!Number.isFinite(date.getTime())) return false;
 	const day = date.toISOString().slice(0, 10);
 	return (!from || day >= from) && (!to || day <= to);
 }

@@ -620,6 +620,40 @@
 	margin: var(--size-4-1) 0;
 }
 
+.semantic-atlas-meter {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	max-width: 22em;
+}
+
+.semantic-atlas-meter meter {
+	flex: 1 1 8em;
+	min-width: 4em;
+	height: 0.9em;
+}
+
+.semantic-atlas-meter-value {
+	font-variant-numeric: tabular-nums;
+}
+
+.semantic-atlas-time-chart-scroll {
+	overflow-x: auto;
+	max-width: 100%;
+}
+
+.semantic-atlas-time-chart svg {
+	display: block;
+	max-width: none;
+	color: var(--text-muted);
+	font: var(--font-ui-smaller) var(--font-interface);
+}
+
+.semantic-atlas-time-chart svg text { fill: currentColor; }
+.semantic-atlas-chart-axis { fill: none; stroke: var(--text-muted); stroke-width: 1; }
+.semantic-atlas-chart-line { fill: none; stroke-width: 2; }
+.semantic-atlas-time-chart-legend { display: flex; flex-wrap: wrap; gap: var(--size-4-2) var(--size-4-4); }
+
 .semantic-atlas-axis-setting .setting-item-control {
 	flex-wrap: wrap;
 }

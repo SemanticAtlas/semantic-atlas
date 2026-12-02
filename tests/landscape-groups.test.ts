@@ -36,6 +36,7 @@ describe('landscape groups', () => {
 		expect(inDateRange(day, '2024-02-29', '2024-02-29')).toBe(true);
 		expect(inDateRange(day, '2024-03-01', '')).toBe(false);
 		expect(inDateRange(undefined, '', '2024-02-29')).toBe(false);
+		expect(inDateRange(1e100, '', '2024-02-29')).toBe(false);
 		expect(inDateRange(undefined, '', '')).toBe(true);
 	});
 });
