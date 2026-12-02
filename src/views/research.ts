@@ -3,6 +3,7 @@ import type SemanticAtlasPlugin from '../main';
 import type { NoteHit } from '../indexing/query-types';
 import { AnswerModal } from './answer-modal';
 import { IndexProgress } from './index-progress';
+import { availableSources } from '../research/sources';
 
 export const VIEW_TYPE_RESEARCH = 'semantic-atlas-research';
 const MAX_SOURCES = 5;
@@ -38,15 +39,21 @@ export class ResearchView extends ItemView {
 		const form = root.createEl('form', { cls: 'semantic-atlas-research-form' });
 		const label = form.createEl('label', { text: t('research.ui.question') });
 		this.question = label.createEl('textarea', { attr: { placeholder: t('research.ui.placeholder'), rows: '3' } });
+		const choice = form.createEl('label', { cls: 'semantic-atlas-research-source' });
+		const manual = choice.createEl('input', { type: 'checkbox' });
+		choice.appendText(` ${t('research.ui.manual')}`);
+		form.createEl('p', { cls: 'semantic-atlas-message', text: t('research.ui.automatic', { max: MAX_SOURCES }) });
 		const button = form.createEl('button', { type: 'submit', cls: 'mod-cta', text: t('research.ui.find') });
-		this.question.addEventListener('input', () => {
+		const invalidate = (): void => {
 			this.ticket++;
 			button.disabled = false;
 			this.results?.empty();
-		});
+		};
+		this.question.addEventListener('input', invalidate);
+		manual.addEventListener('change', invalidate);
 		form.addEventListener('submit', (event) => {
 			event.preventDefault();
-			void this.findSources(button);
+			void this.findSources(button, manual.checked);
 		});
 		const progress = new IndexProgress(root.createDiv(), t);
 		progress.update(this.plugin.index.getState());
@@ -62,7 +69,7 @@ export class ResearchView extends ItemView {
 		await Promise.resolve();
 	}
 
-	private async findSources(button: HTMLButtonElement): Promise<void> {
+	private async findSources(button: HTMLButtonElement, manual: boolean): Promise<void> {
 		const body = this.results;
 		const question = this.question?.value.trim() ?? '';
 		if (!body) return;
@@ -82,8 +89,12 @@ export class ResearchView extends ItemView {
 			const hits = await this.plugin.index.search(question, 20);
 			if (ticket !== this.ticket || !this.results) return;
 			if (revision !== this.plugin.index.revision()) { body.setText(t('answer.changed')); return; }
-			const notes = hits.filter((hit) => this.app.vault.getFileByPath(hit.id) instanceof TFile);
-			this.showSources(body, question, notes, revision);
+			const notes = availableSources(hits, (id) => this.app.vault.getFileByPath(id) instanceof TFile, 20);
+			if (manual || !notes.length) this.showSources(body, question, notes, revision);
+			else {
+				body.setText(t('research.ui.ready'));
+				new AnswerModal(this.app, this.plugin, question, notes.slice(0, MAX_SOURCES), true).open();
+			}
 		} catch (error) {
 			if (ticket !== this.ticket || !this.results) return;
 			this.plugin.log.error('research source search', error);

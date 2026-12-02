@@ -11,7 +11,7 @@ import { ResearchEditModal } from './research-edit-modal';
 export class AnswerModal extends Modal {
 	private closed = false;
 
-	constructor(app: App, private readonly plugin: SemanticAtlasPlugin, private readonly question: string, private readonly hits: readonly NoteHit[]) {
+	constructor(app: App, private readonly plugin: SemanticAtlasPlugin, private readonly question: string, private readonly hits: readonly NoteHit[], private readonly automatic = false) {
 		super(app);
 	}
 
@@ -51,6 +51,7 @@ export class AnswerModal extends Modal {
 				body.createEl('p', { text: t('answer.noSources') });
 				return;
 			}
+			if (this.automatic) body.createEl('p', { text: t('research.ui.automaticSources') });
 			body.createEl('p', { text: t('answer.local') });
 			const list = body.createEl('ol');
 			for (const source of sources) {
