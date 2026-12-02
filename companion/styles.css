@@ -1,7 +1,0 @@
-.semantic-atlas-mcp-diff {
-	max-height: 50vh;
-	overflow: auto;
-	white-space: pre-wrap;
-}
-.semantic-atlas-mcp-added { color: var(--text-success); }
-.semantic-atlas-mcp-removed { color: var(--text-error); }

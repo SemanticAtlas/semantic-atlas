@@ -168,3 +168,8 @@ By default the index does not run on phones and tablets (memory and battery). Tw
 Measured on 516 notes: snapshot of 337 KB written in 0.1 s; related notes read from it match the full index.
 
 The JSON files are only the optional sync snapshot, not the local IndexedDB index used to resume work. Their vectors are quantized to one byte per dimension, then encoded as base64 (about one-third overhead); paths and hashes add more. Each update currently rewrites the shards, so large vaults can incur substantial sync traffic. In a synthetic 13,000-note benchmark, 384-dimensional vectors produced 8.2 MB of JSON versus 5.9 MB gzipped; 1,024-dimensional vectors produced 19.3 MB versus 14.3 MB gzipped. Actual sizes vary with paths, hashes and vectors. A binary format could reduce size, but needs a versioned migration, compatible readers and sync settings; it has not been introduced here.
+
+
+## Optional MCP companion
+
+The optional [desktop MCP companion](https://github.com/SemanticAtlas/semantic-atlas-mcp) discovers the `semantic-atlas:read-api-v1:discover` in-process event. The provider returns version 1 status and search/related-note paths and scores, and refuses semantic queries while indexing is active. The companion provides its own access controls and review workflow. It requires a Semantic Atlas build containing this contract; see its documentation for compatibility and setup.

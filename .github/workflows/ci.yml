@@ -35,9 +35,6 @@ jobs:
             - run: npm ci
             - run: npm run lint
             - run: npm run typecheck
-            - run: npm run typecheck:companion
-            - run: npm run build:companion
-            - run: npm run check:companion
             - run: npm test
             - run: npm run build
             - run: npm run check:size

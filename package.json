@@ -26,10 +26,7 @@
 		"test:community": "node --test scripts/check-community.test.mjs",
 		"check:reproducible": "node scripts/check-reproducible.mjs",
 		"docs:llms": "node scripts/build-llms.mjs",
-		"version": "node version-bump.mjs && git add manifest.json versions.json",
-		"build:companion": "node companion/build.mjs",
-		"typecheck:companion": "tsc --noEmit -p companion/tsconfig.json",
-		"check:companion": "node scripts/check-companion.mjs"
+		"version": "node version-bump.mjs && git add manifest.json versions.json"
 	},
 	"keywords": [
 		"obsidian",
@@ -39,7 +36,6 @@
 	],
 	"devDependencies": {
 		"@eslint/js": "9.39.5",
-		"@modelcontextprotocol/sdk": "^1.32.2",
 		"@types/node": "22.20.7",
 		"esbuild": "0.28.2",
 		"eslint": "9.39.5",
@@ -50,8 +46,7 @@
 		"obsidian": "1.14.4",
 		"typescript": "6.0.3",
 		"typescript-eslint": "8.74.0",
-		"vitest": "5.1.2",
-		"zod": "^4.6.7"
+		"vitest": "5.1.2"
 	},
 	"dependencies": {
 		"@semanticatlas/core": "github:SemanticAtlas/semantic-atlas-core#core-dist-v0.21.1",

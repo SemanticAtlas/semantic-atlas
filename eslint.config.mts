@@ -7,8 +7,6 @@ export default defineConfig(
 		'node_modules',
 		'dist',
 		'main.js',
-		'companion/main.js',
-		'companion/build.mjs',
 		'esbuild.config.mjs',
 		'version-bump.mjs',
 		'versions.json',
@@ -34,15 +32,6 @@ export default defineConfig(
 	{
 		files: ['tests/fixtures/*.mjs'],
 		languageOptions: { globals: { ...globals.node } },
-	},
-	{
-		files: ['companion/src/**/*.ts'],
-		languageOptions: { globals: { ...globals.node, ...globals.browser } },
-		rules: { 'obsidianmd/no-nodejs-modules': 'off' }, // Companion manifest is desktop-only.
-	},
-	{
-		files: ['tests/mcp-companion.test.ts'],
-		rules: { 'no-restricted-globals': 'off' },
 	},
 	{
 		files: ['src/**/*.ts'],

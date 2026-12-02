@@ -25,7 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Add an optional desktop MCP companion with local authenticated access, folder permissions and human-reviewed note edits.
+- Expose a versioned in-process read API for the separately maintained desktop MCP companion, supporting scoped local access and reviewed edits.
 
 - Show an indicative remaining indexing time based on recent batches, updated while a batch is running.
 

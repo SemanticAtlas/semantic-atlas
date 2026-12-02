@@ -1,5 +1,0 @@
-{
-  "extends": "../tsconfig.json",
-  "compilerOptions": { "types": ["node"] },
-  "include": ["src/**/*.ts", "../src/integration/read-api.ts", "../src/research/edits.ts", "../src/types.d.ts"]
-}
