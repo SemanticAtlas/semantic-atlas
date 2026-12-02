@@ -452,6 +452,8 @@ export const en = {
 	"explorer.by.precursor": "Precursor",
 	"explorer.by.activity": "Recent activity",
 	"explorer.by.date": "Date",
+	"explorer.by.nearest": "Nearest interest axis",
+	"explorer.by.relevanceBands": "Relevance centile bands",
 	"explorer.by.relevance": "Relevance to the axes",
 	"explorer.by.pagerank": "Page rank",
 	"explorer.size.degree": "Links",

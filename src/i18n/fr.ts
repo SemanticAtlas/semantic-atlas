@@ -455,6 +455,8 @@ export const fr: Record<MessageKey, string> = {
 	"explorer.by.precursor": "Précurseur",
 	"explorer.by.activity": "Activité récente",
 	"explorer.by.date": "Date",
+	"explorer.by.nearest": "Axe d’intérêt le plus proche",
+	"explorer.by.relevanceBands": "Tranches de pertinence (centiles)",
 	"explorer.by.relevance": "Pertinence pour les axes",
 	"explorer.by.pagerank": "PageRank",
 	"explorer.size.degree": "Liens",

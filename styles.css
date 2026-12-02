@@ -418,6 +418,12 @@
 	font-weight: var(--font-semibold);
 }
 
+.semantic-atlas-landscape-map {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow: auto;
+}
+
 .semantic-atlas-landscape-body {
 	flex: 1 1 auto;
 	min-height: 0;

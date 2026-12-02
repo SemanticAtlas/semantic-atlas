@@ -482,17 +482,19 @@ export default class SemanticAtlasPlugin extends Plugin {
 		});
 	}
 
-	/** Opens the explorer (or reveals it), centred on `focus` when given. */
+	/** Opens the unified landscape map, optionally centred on a note. */
 	async openExplorer(focus: string | null, suggestions = false): Promise<void> {
 		const { workspace } = this.app;
 		const target = focus ?? this.currentNote();
 		await this.navigate(async () => {
-			const candidates = workspace.getLeavesOfType(VIEW_TYPE_EXPLORER);
-			for (const candidate of candidates) await candidate.loadIfDeferred();
-			const leaf = candidates.find((candidate) => candidate.view instanceof ExplorerLeafView && candidate.view.isGlobal()) ?? workspace.getLeaf('tab');
-			if (leaf.view.getViewType() !== VIEW_TYPE_EXPLORER) await leaf.setViewState({ type: VIEW_TYPE_EXPLORER, active: true, state: target ? { focus: target } : {} });
-			else if (target && leaf.view instanceof ExplorerLeafView) leaf.view.focusNote(target);
-			if (suggestions && leaf.view instanceof ExplorerLeafView) leaf.view.showSuggestions();
+			const leaf = workspace.getLeavesOfType(VIEW_TYPE_LANDSCAPE)[0] ?? workspace.getLeaf('tab');
+			await leaf.loadIfDeferred();
+			if (leaf.view.getViewType() !== VIEW_TYPE_LANDSCAPE) await leaf.setViewState({ type: VIEW_TYPE_LANDSCAPE, active: true });
+			if (leaf.view instanceof LandscapeView) {
+				leaf.view.openMap();
+				if (target) leaf.view.focusNote(target);
+				if (suggestions) leaf.view.showSuggestions();
+			}
 			await workspace.revealLeaf(leaf);
 			workspace.setActiveLeaf(leaf, { focus: true });
 		});
@@ -544,7 +546,7 @@ export default class SemanticAtlasPlugin extends Plugin {
 	private explorerOrigin(path: string): WorkspaceLeaf | null {
 		const leaf = this.explorerOrigins.get(path);
 		if (!leaf) return null;
-		if (this.app.workspace.getLeavesOfType(VIEW_TYPE_EXPLORER).includes(leaf)) return leaf;
+		if (this.app.workspace.getLeavesOfType(VIEW_TYPE_EXPLORER).includes(leaf) || this.app.workspace.getLeavesOfType(VIEW_TYPE_LANDSCAPE).includes(leaf)) return leaf;
 		this.explorerOrigins.delete(path);
 		return null;
 	}
@@ -597,8 +599,8 @@ export default class SemanticAtlasPlugin extends Plugin {
 	}
 
 	update3dWidgetVisibility(): void {
-		for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_EXPLORER)) {
-			if (leaf.view instanceof ExplorerLeafView) leaf.view.update3dWidgetVisibility();
+		for (const leaf of [...this.app.workspace.getLeavesOfType(VIEW_TYPE_EXPLORER), ...this.app.workspace.getLeavesOfType(VIEW_TYPE_LANDSCAPE)]) {
+			if (leaf.view instanceof ExplorerLeafView || leaf.view instanceof LandscapeView) leaf.view.update3dWidgetVisibility();
 		}
 	}
 

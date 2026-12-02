@@ -1,8 +1,8 @@
 # Explorer
 
-The explorer shows every analysed note on a map, placed by meaning, with the variables and links you choose. It needs the [semantic index](SEMANTIC-INDEX.md) and an analysis (see [the landscape](LANDSCAPE.md)). Nothing leaves your device. Writing a link or creating an export requires an explicit action.
+The **Map** tab of Landscape brings the explorer and landscape maps together. It shows every analysed note by meaning, with the variables and links you choose. It needs the [semantic index](SEMANTIC-INDEX.md) and an analysis (see [the landscape](LANDSCAPE.md)). Nothing leaves your device. Writing a link or creating an export requires an explicit action.
 
-Click the Semantic Atlas icon in the Obsidian ribbon and choose **Open the explorer**, run that command, or use **Open in the explorer, centred on this note** from a note. In plugin settings, **Ribbon icons** lets you hide the menu or add separate icons for each view.
+Open **Landscape → Map**. The existing **Open the explorer** and **Open in the explorer, centred on this note** commands also open this map. In plugin settings, **Ribbon icons** lets you hide the menu or add separate icons for each view.
 
 Opening a note from the explorer keeps that explorer open in its own tab. From the note, use **Return to the semantic explorer** in the editor menu or command palette to return to the same view. The return link lasts while that explorer remains open.
 
@@ -12,9 +12,9 @@ When you move from a note or another Semantic Atlas graph to the explorer, the c
 
 ## Layouts
 
-- **t-SNE** (default), **UMAP** and **PaCMAP**: projections of the notes' vectors, computed on your device in a background worker (about 1 to 3 seconds for 500 notes). Each one is computed once per analysis and level; after a new analysis, it starts from the previous map and is aligned on it, so that the map changes little when a few notes change. Above 5,000 notes, a sample is projected and the other notes are placed among their neighbours.
+- **t-SNE**, **UMAP** and **PaCMAP**: projections of the notes' vectors, computed on your device in a background worker (about 1 to 3 seconds for 500 notes). Each one is computed once per analysis and level; after a new analysis, it starts from the previous map and is aligned on it, so that the map changes little when a few notes change. Above 5,000 notes, a sample is projected and the other notes are placed among their neighbours.
 - **Free physics**: a live force simulation (see below).
-- **Landscape (forces)**: the layout of the landscape view.
+- **Landscape (forces)** (default in Landscape): the layout from the landscape analysis.
 
 Changing the layout moves the notes smoothly (instantly with reduced motion). Under the toolbar, the **quality of the map** is measured: trustworthiness and continuity (1 is best) and the share of each note's 10 closest notes that stay among its 10 closest on the map. See [METRICS.md](METRICS.md).
 
@@ -34,7 +34,7 @@ Changing the layout moves the notes smoothly (instantly with reduced motion). Un
 - **Free physics** works in 3D too, with the same forces panel (anchored to the projection in three dimensions). Notes cannot be dragged in 3D: dragging turns the view.
 - It needs WebGL 2; without it, a message suggests the map in 2D.
 
-3D is a way to explore: depth hides notes behind others and distances are seen in perspective. The measured quality of the map is shown as in 2D.
+The title filter also applies in 3D. 3D is a way to explore: depth hides notes behind others and distances are seen in perspective. The measured quality of the map is shown as in 2D.
 
 ![3D semantic map with cluster colours](screenshots/desktop/space-3d.png)
 

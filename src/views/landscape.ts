@@ -1,13 +1,13 @@
 /**
- * The landscape: the vault seen by meaning. Four tabs (map, clusters, over time, axes) and the
+ * The landscape: the vault seen by meaning. Five tabs (map, clusters, over time, axes, structure) and the
  * "Quality of the analysis" panel. Everything comes from the last analysis; nothing here writes
  * to a note.
  */
-import { ItemView, Notice, Platform, TFile, setIcon, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
-import { MapView, colourOf, type AnalysisResult, type Period } from '@semanticatlas/core';
+import { ItemView, Platform, TFile, setIcon, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
+import { colourOf, type AnalysisResult, type Period } from '@semanticatlas/core';
 import type SemanticAtlasPlugin from '../main';
 import { IndexProgress } from './index-progress';
-import { installGraphKeyboard } from './graph-keyboard';
+import { ExplorerController } from './explorer';
 import type { MessageKey } from '../i18n';
 import { qualityReport } from '../analysis/quality';
 import { axisTable } from '../analysis/tables';
@@ -38,6 +38,7 @@ interface LandscapeState extends Record<string, unknown> {
 	filter: string;
 	from: string;
 	to: string;
+	explorer?: Record<string, unknown>;
 }
 
 const isTab = (x: unknown): x is Tab => typeof x === 'string' && (TABS as readonly string[]).includes(x);
@@ -51,7 +52,9 @@ export class LandscapeView extends ItemView {
 	private message: HTMLElement | null = null;
 	private body: HTMLElement | null = null;
 	private quality: HTMLDetailsElement | null = null;
-	private map: MapView | null = null;
+	private map: ExplorerController | null = null;
+	private mapHost: HTMLElement | null = null;
+	private mapState: Record<string, unknown> = { layout: 'landscape' };
 	private shown: AnalysisResult | null = null;
 	private pendingSelection: string | null = null;
 	private ticket = 0;
@@ -67,7 +70,7 @@ export class LandscapeView extends ItemView {
 		return VIEW_TYPE_LANDSCAPE;
 	}
 
-	selectedNote(): string | null { return this.map?.getViewState().selected ?? this.pendingSelection; }
+	selectedNote(): string | null { return this.map?.selectedNote() ?? this.pendingSelection; }
 
 	focusNote(id: string): void {
 		this.pendingSelection = id;
@@ -85,18 +88,26 @@ export class LandscapeView extends ItemView {
 	}
 
 	override getState(): Record<string, unknown> {
-		return { ...super.getState(), ...this.state };
+		return { ...super.getState(), ...this.state, explorer: this.map?.getState() ?? this.mapState };
 	}
 
 	override async setState(state: unknown, result: ViewStateResult): Promise<void> {
 		if (typeof state === 'object' && state !== null) {
 			const s = state as Partial<LandscapeState>;
+			if (typeof s.explorer === 'object' && s.explorer !== null) {
+				this.mapState = s.explorer;
+				this.map?.setState(s.explorer);
+			}
 			if (isTab(s.tab)) this.state.tab = s.tab;
 			if (isPeriod(s.period)) this.state.period = s.period;
 			if (isDateSource(s.dateSource)) this.state.dateSource = s.dateSource;
 			if (typeof s.dateProperty === 'string' || s.dateProperty === null) this.state.dateProperty = s.dateProperty;
 			if (s.colour === 'cluster' || s.colour === 'nearest' || s.colour === 'relevance') this.state.colour = s.colour;
 			if (typeof s.filter === 'string') this.state.filter = s.filter;
+			if (!s.explorer) {
+				this.mapState.filter = this.state.filter;
+				this.mapState.colourBy = s.colour === 'nearest' ? 'nearest' : s.colour === 'relevance' ? 'relevanceBands' : 'cluster';
+			}
 			if (typeof s.from === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.from)) this.state.from = s.from;
 			if (typeof s.to === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.to)) this.state.to = s.to;
 		}
@@ -113,28 +124,30 @@ export class LandscapeView extends ItemView {
 		progress.update(this.plugin.index.getState());
 		this.tabBar = contentEl.createDiv({ cls: 'semantic-atlas-tabs', attr: { role: 'tablist', 'aria-label': this.plugin.t('landscape.tabs') } });
 		this.message = contentEl.createEl('p', { cls: 'semantic-atlas-message', attr: { 'aria-live': 'polite' } });
+		this.mapHost = contentEl.createDiv({ cls: 'semantic-atlas-landscape-map', attr: { role: 'tabpanel' } });
 		this.body = contentEl.createDiv({ cls: 'semantic-atlas-landscape-body', attr: { role: 'tabpanel' } });
-		this.register(installGraphKeyboard(this.body, () => this.plugin.settings.graphKeys));
 		this.quality = contentEl.createEl('details', { cls: 'semantic-atlas-quality' });
-		this.quality.open = this.state.tab === 'map';
+		this.quality.open = false;
 		this.register(this.plugin.analysis.onChange(() => this.render(false)));
 		this.register(this.plugin.index.onChange((s) => {
 			progress.update(s);
 			if (s.phase !== 'indexing' && s.phase !== 'downloading') this.renderMessage();
 		}));
-		this.registerEvent(this.app.workspace.on('css-change', () => this.map?.refreshTheme()));
 		this.render(true);
 		await Promise.resolve();
 	}
 
 	override onResize(): void {
-		this.map?.notifyResize();
+		this.map?.onResize();
 	}
 
 	override async onClose(): Promise<void> {
 		this.ticket++;
-		this.map?.dispose();
-		this.map = null;
+		if (this.map) {
+			await this.map.onClose();
+			this.removeChild(this.map);
+			this.map = null;
+		}
 		await Promise.resolve();
 	}
 
@@ -182,7 +195,7 @@ export class LandscapeView extends ItemView {
 		setIcon(update, 'refresh-cw');
 		update.disabled = !this.plugin.index.isReady() || this.plugin.analysis.getState().phase === 'running';
 		update.addEventListener('click', () => void this.plugin.analysis.run());
-		if ((this.state.tab === 'map' || this.state.tab === 'time') && this.plugin.analysis.result()) {
+		if (this.state.tab === 'time' && this.plugin.analysis.result()) {
 			const filter = bar.createEl('input', {
 				type: 'search',
 				attr: { placeholder: this.t('landscape.filter'), 'aria-label': this.t('landscape.filterLabel') },
@@ -190,9 +203,10 @@ export class LandscapeView extends ItemView {
 			filter.value = this.state.filter;
 			filter.addEventListener('input', () => {
 				this.state.filter = filter.value;
+				this.map?.setFilter(filter.value);
+				this.mapState.filter = filter.value;
 				this.app.workspace.requestSaveLayout();
-				if (this.state.tab === 'map') this.map?.setFilter(filter.value);
-				else this.renderBody(this.plugin.analysis.result(), true);
+				this.renderBody(this.plugin.analysis.result(), true);
 			});
 			const label = bar.createEl('label');
 			label.appendText(`${this.t('explorer.colourBy')} `);
@@ -201,8 +215,10 @@ export class LandscapeView extends ItemView {
 			select.value = this.state.colour;
 			select.addEventListener('change', () => {
 				if (select.value !== 'cluster' && select.value !== 'nearest' && select.value !== 'relevance') return;
-				this.map?.isolate(null);
 				this.state.colour = select.value;
+				const colour = select.value === 'relevance' ? 'relevanceBands' : select.value;
+				this.map?.setColour(colour);
+				this.mapState.colourBy = colour;
 				this.app.workspace.requestSaveLayout();
 				this.render(true);
 			});
@@ -238,7 +254,6 @@ export class LandscapeView extends ItemView {
 	private selectTab(tab: Tab): void {
 		if (tab === this.state.tab) return;
 		this.state.tab = tab;
-		if (this.quality) this.quality.open = tab === 'map';
 		this.app.workspace.requestSaveLayout();
 		this.render(true);
 	}
@@ -262,74 +277,52 @@ export class LandscapeView extends ItemView {
 		else if (result) el.setText(this.t('landscape.summary', { notes: result.notes.size, clusters: result.clusters.length, seconds: (a.ms / 1000).toFixed(1) }));
 	}
 
-	private renderBody(result: AnalysisResult | null, changed: boolean): void {
+	private renderBody(result: AnalysisResult | null, _changed: boolean): void {
 		const body = this.body;
-		if (!body) return;
+		const host = this.mapHost;
+		if (!body || !host) return;
 		this.ticket++;
-		if (this.state.tab !== 'map' || !result) {
-			this.map?.dispose();
-			this.map = null;
+		const mapTab = this.state.tab === 'map';
+		host.toggle(mapTab);
+		body.toggle(!mapTab);
+		if (mapTab) {
 			body.empty();
+			if (!this.map) {
+				this.map = this.addChild(new ExplorerController(this.leaf, this.plugin, host,
+					(filter) => { this.state.filter = filter; },
+					(colour) => {
+						if (colour === 'cluster' || colour === 'nearest') this.state.colour = colour;
+						else if (colour === 'relevanceBands') this.state.colour = 'relevance';
+					},
+				));
+				this.map.setState(this.mapState);
+				void this.map.onOpen();
+			}
+			if (this.pendingSelection) {
+				this.map.focusNote(this.pendingSelection);
+				this.pendingSelection = null;
+			}
+			this.map.onResize();
+			return;
 		}
+		this.map?.pause();
+		body.empty();
 		if (!result) return;
 		body.dataset.tab = this.state.tab;
-		if (this.state.tab === 'map') void this.renderMap(body, result, changed);
-		else if (this.state.tab === 'clusters') this.renderClusters(body, result);
+		if (this.state.tab === 'clusters') this.renderClusters(body, result);
 		else if (this.state.tab === 'time') void this.renderTime(body, result);
 		else if (this.state.tab === 'axes') void this.renderAxes(body, result);
 		else void this.renderStructure(body, result);
 	}
 
-	// ---- map ------------------------------------------------------------------------------
+	openMap(): void { this.selectTab('map'); }
 
-	private async renderMap(body: HTMLElement, result: AnalysisResult, changed: boolean): Promise<void> {
-		if (!this.map) {
-			body.empty();
-			this.map = new MapView(body, {
-				labels: {
-					table: this.t('map.table'),
-					legend: this.t('map.legend'),
-					canvas: this.t('map.canvas'),
-					unstable: this.t('map.unstable'),
-					shown: (shown, total) => this.t('map.shown', { shown, total }),
-					selected: (label) => this.t('map.selected', { label }),
-				},
-				onOpen: (id) => this.openNote(id),
-			});
-			changed = true;
-		}
-		if (!changed) return;
-		const ticket = this.ticket;
-		let axes;
-		try { axes = this.state.colour === 'cluster' ? [] : await this.plugin.analysis.axes(); }
-		catch (error) { if (ticket === this.ticket) new Notice(this.t('relations.relevanceError', { message: String(error) })); return; }
-		if (ticket !== this.ticket || !this.map) return;
-		const grouping = landscapeGroups(result, this.state.colour, this.plugin.analysis.vectors(), axes, this.t('explorer.missing'));
-		let lo = Infinity;
-		let hi = -Infinity;
-		for (const n of result.notes.values()) {
-			lo = Math.min(lo, n.centrality);
-			hi = Math.max(hi, n.centrality);
-		}
-		const span = hi - lo || 1;
-		this.map.setData({
-			points: [...result.notes].map(([id, n]) => ({
-				id,
-				label: this.app.vault.getFileByPath(id)?.basename ?? id,
-				group: grouping.byNote.get(id) ?? n.cluster,
-				x: n.x,
-				y: n.y,
-				size: (n.centrality - lo) / span,
-			})),
-			groups: grouping.groups,
-		});
-		this.map.setFilter(this.state.filter);
-		if (this.pendingSelection) {
-			const id = this.pendingSelection;
-			this.pendingSelection = null;
-			if (!this.map.centerOn(id)) new Notice(this.t('navigation.notVisible'));
-		}
+	showSuggestions(): void {
+		this.selectTab('map');
+		this.map?.showSuggestions();
 	}
+
+	update3dWidgetVisibility(): void { this.map?.update3dWidgetVisibility(); }
 
 	// ---- clusters -------------------------------------------------------------------------
 

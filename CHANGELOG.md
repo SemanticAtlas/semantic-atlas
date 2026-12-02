@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Combine the landscape map and explorer in Landscape → Map, with 2D/3D, shared title filtering, axis colours, projections, physics and explorer controls. Existing explorer commands open the unified map.
 - Refresh desktop screenshots of the graph, landscape, question and statistics views using a synthetic vault.
 - Question the indexed vault without manually choosing notes: relevant sources are selected automatically and shown before generation, with manual selection still available.
 - Keep the current note selected when navigating between the editor and Semantic Atlas graphs; double-click an already open note in a local graph to find it in the corresponding global view.

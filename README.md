@@ -14,8 +14,8 @@ Notes are processed on your device by default. Optional language-model requests 
 > **Status: early development.** Available today:
 > - the [link graph](docs/LINK-GRAPH.md), global or local, with configurable colours and sizes and notes not created yet;
 > - the [semantic index](docs/SEMANTIC-INDEX.md): related notes, search by meaning, random close note;
-> - the [landscape](docs/LANDSCAPE.md): map of the themes, clusters you can rename, themes over time, interest axes, structure and the quality of the analysis;
-> - the [explorer](docs/EXPLORER.md): 2D and 3D projections, free physics, sub-maps, suggested links and drift.
+> - the [landscape](docs/LANDSCAPE.md): a unified 2D/3D map and explorer, clusters you can rename, themes over time, interest axes, structure and analysis quality;
+> - the [map controls](docs/EXPLORER.md): projections, free physics, sub-maps, suggested links and drift.
 >
 > See the documentation for limitations, [the specification](docs/SPEC.md) and the [changelog](CHANGELOG.md).
 

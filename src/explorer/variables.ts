@@ -5,12 +5,12 @@
  */
 import { STOP_WORDS, precursor, recentActivity, tokenize, type AnalysisResult } from '@semanticatlas/core';
 
-export type CategoryBy = 'cluster' | 'folder' | 'tag' | 'role';
+export type CategoryBy = 'cluster' | 'folder' | 'tag' | 'role' | 'nearest' | 'relevanceBands';
 export type NumberBy = 'bridge' | 'isolation' | 'precursor' | 'activity' | 'date' | 'relevance' | 'pagerank';
 export type ColourBy = CategoryBy | NumberBy;
 export type SizeBy = 'degree' | 'pagerank' | 'centrality' | 'activity' | 'fixed';
 
-export const CATEGORY_BY: readonly CategoryBy[] = ['cluster', 'folder', 'tag', 'role'];
+export const CATEGORY_BY: readonly CategoryBy[] = ['cluster', 'folder', 'tag', 'role', 'nearest', 'relevanceBands'];
 export const NUMBER_BY: readonly NumberBy[] = ['bridge', 'isolation', 'precursor', 'activity', 'date', 'relevance', 'pagerank'];
 export const SIZE_BY: readonly SizeBy[] = ['degree', 'pagerank', 'centrality', 'activity', 'fixed'];
 
@@ -37,6 +37,7 @@ export interface VariableContext {
 	minDated?: number;
 	/** Relevance centile of each note on the interest axes, when axes are declared. */
 	relevance?: ReadonlyMap<string, number>;
+	axisCategories?: ReadonlyMap<string, string>;
 }
 
 /** Neighbour ids of each note, from the analysis's kNN (in the order of `result.notes`). */
@@ -54,6 +55,7 @@ export function categoryValues(by: CategoryBy, ids: readonly string[], ctx: Vari
 			return n ? (names.get(n.cluster) ?? null) : null;
 		});
 	}
+	if (by === 'nearest' || by === 'relevanceBands') return ids.map((id) => ctx.axisCategories?.get(id) ?? null);
 	if (by === 'folder') return ids.map((id) => ctx.facts.get(id)?.folder || null);
 	if (by === 'role') return ids.map((id) => ctx.result.notes.get(id)?.role ?? null);
 	// Main tag: the note's tag used by the most notes of the vault.

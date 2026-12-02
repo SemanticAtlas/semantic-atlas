@@ -4,7 +4,7 @@
  * through the closest notes, and the card of the selected note. Display choices are saved with
  * the view. Notes and exports are written only after an explicit action.
  */
-import { ItemView, Menu, Notice, Platform, TFile, normalizePath, setIcon, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
+import { Component, ItemView, Menu, Notice, Platform, TFile, normalizePath, setIcon, type App, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
 import {
 	ExplorerView,
 	PhysicsClient,
@@ -42,6 +42,8 @@ import { nextDriftStep } from '../explorer/drift';
 import { EdgeInteraction } from '../explorer/edge-interaction';
 import { SuggestedLinkModal } from './suggested-link-modal';
 import { renderSuggestionsPanel } from './suggestions-panel';
+import { landscapeGroups, titleMatches } from '../analysis/landscape-groups';
+import { filterSpace } from '../explorer/space-filter';
 
 export const VIEW_TYPE_EXPLORER = 'semantic-atlas-explorer';
 
@@ -128,16 +130,19 @@ interface ExplorerState extends Record<string, unknown> {
 	panel: Panel;
 	/** Suggestions about the selected note only. */
 	aroundSelection: boolean;
+	filter: string;
 	physics: PhysicsState;
 	spaceEnvironment: SpaceEnvironment;
 	spaceDisplay: SpaceDisplay;
 	spaceWidget: SpaceWidget;
 }
 
-const DEFAULT_STATE: ExplorerState = { mode: '2d', layout: 'tsne', colourBy: 'cluster', sizeBy: 'pagerank', edges: ['link', 'embed', 'property'], delay: 1.5, driftStyle: 'close', panel: 'note', aroundSelection: false, physics: { ...DEFAULT_PHYSICS }, spaceEnvironment: { grid: true, stars: true }, spaceDisplay: { ...DEFAULT_SPACE_DISPLAY }, spaceWidget: 'cube' };
+const DEFAULT_STATE: ExplorerState = { mode: '2d', layout: 'tsne', colourBy: 'cluster', sizeBy: 'pagerank', edges: ['link', 'embed', 'property'], delay: 1.5, driftStyle: 'close', panel: 'note', aroundSelection: false, filter: '', physics: { ...DEFAULT_PHYSICS }, spaceEnvironment: { grid: true, stars: true }, spaceDisplay: { ...DEFAULT_SPACE_DISPLAY }, spaceWidget: 'cube' };
 const COLOUR_BY: readonly ColourBy[] = [...CATEGORY_BY, ...NUMBER_BY];
 
-export class ExplorerLeafView extends ItemView {
+export class ExplorerController extends Component {
+	private readonly app: App;
+	private readonly containerEl: HTMLElement;
 	private state: ExplorerState = { ...DEFAULT_STATE, edges: [...DEFAULT_STATE.edges], physics: { ...DEFAULT_STATE.physics }, spaceEnvironment: { ...DEFAULT_STATE.spaceEnvironment }, spaceDisplay: { ...DEFAULT_STATE.spaceDisplay } };
 	private explorer: ExplorerView | null = null;
 	private toolbar: HTMLElement | null = null;
@@ -183,32 +188,25 @@ export class ExplorerLeafView extends ItemView {
 	private fitNext = false;
 
 	constructor(
-		leaf: WorkspaceLeaf,
+		private readonly leaf: WorkspaceLeaf,
 		private readonly plugin: SemanticAtlasPlugin,
+		private readonly contentEl: HTMLElement,
+		private readonly onFilterChange?: (filter: string) => void,
+		private readonly onColourChange?: (colour: ColourBy) => void,
 	) {
-		super(leaf);
+		super();
+		this.app = plugin.app;
+		this.containerEl = contentEl;
 		this.state.spaceDisplay.shadows = performanceDefaults(plugin.settings.index.performance, plugin.settings.index.threads, {
 			mobile: Platform.isMobile, cores: navigator.hardwareConcurrency, sharedMemory: typeof SharedArrayBuffer !== 'undefined',
 		}).shadows;
 	}
 
-	getViewType(): string {
-		return VIEW_TYPE_EXPLORER;
+	getState(): Record<string, unknown> {
+		return { ...this.state };
 	}
 
-	getDisplayText(): string {
-		return this.plugin.t('explorer.title');
-	}
-
-	override getIcon(): string {
-		return 'orbit';
-	}
-
-	override getState(): Record<string, unknown> {
-		return { ...super.getState(), ...this.state };
-	}
-
-	override async setState(state: unknown, result: ViewStateResult): Promise<void> {
+	setState(state: unknown): void {
 		if (typeof state === 'object' && state !== null) {
 			const s = state as Partial<ExplorerState> & { focus?: unknown };
 			if (LAYOUTS.includes(s.layout as Layout)) this.state.layout = s.layout as Layout;
@@ -220,6 +218,7 @@ export class ExplorerLeafView extends ItemView {
 			if (s.driftStyle === 'close' || s.driftStyle === 'adventurous') this.state.driftStyle = s.driftStyle;
 			if (PANELS.includes(s.panel as Panel)) this.state.panel = s.panel as Panel;
 			if (typeof s.aroundSelection === 'boolean') this.state.aroundSelection = s.aroundSelection;
+			if (typeof s.filter === 'string') this.state.filter = s.filter;
 			if (typeof s.spaceEnvironment === 'object' && s.spaceEnvironment !== null) {
 				if (typeof s.spaceEnvironment.grid === 'boolean') this.state.spaceEnvironment.grid = s.spaceEnvironment.grid;
 				if (typeof s.spaceEnvironment.stars === 'boolean') this.state.spaceEnvironment.stars = s.spaceEnvironment.stars;
@@ -244,12 +243,36 @@ export class ExplorerLeafView extends ItemView {
 		this.spaceNavigation?.setEnvironment(this.state.spaceEnvironment);
 		this.spaceNavigation?.setDisplay(this.state.spaceDisplay);
 		this.spaceNavigation?.setWidgetVariant(this.state.spaceWidget);
-		await super.setState(state, result);
 		this.render(true);
 	}
 
 	update3dWidgetVisibility(): void {
 		this.spaceNavigation?.setWidgetVisible(this.plugin.settings.show3dWidget);
+	}
+
+	/** Suspend animations when the containing tab is hidden. */
+	pause(): void {
+		if (this.expanded) this.setExpanded(false, false);
+		this.stopDrift();
+		this.physics?.freeze();
+	}
+
+	setFilter(filter: string): void {
+		this.state.filter = filter;
+		const input = this.toolbar?.querySelector<HTMLInputElement>('input[type="search"]');
+		if (input) input.value = filter;
+		this.explorer?.setFilter(filter);
+		if (this.state.mode === '3d') this.renderMap();
+		this.onFilterChange?.(filter);
+		this.save();
+	}
+
+	setColour(colour: ColourBy): void {
+		this.state.colourBy = colour;
+		this.onColourChange?.(colour);
+		this.renderToolbar(this.current() !== null);
+		this.renderMap();
+		this.save();
 	}
 
 	/** Selects a note and centres the map on it (command "Open in the explorer"). */
@@ -280,7 +303,7 @@ export class ExplorerLeafView extends ItemView {
 		return true;
 	}
 
-	override async onOpen(): Promise<void> {
+	async onOpen(): Promise<void> {
 		const { contentEl } = this;
 		contentEl.empty();
 		contentEl.addClass('semantic-atlas-explorer');
@@ -379,12 +402,12 @@ export class ExplorerLeafView extends ItemView {
 		await Promise.resolve();
 	}
 
-	override onResize(): void {
+	onResize(): void {
 		this.explorer?.notifyResize();
 		this.space?.notifyResize();
 	}
 
-	override async onClose(): Promise<void> {
+	async onClose(): Promise<void> {
 		this.ticket++;
 		this.hoverTicket++;
 		if (this.expanded) this.setExpanded(false);
@@ -682,25 +705,26 @@ export class ExplorerLeafView extends ItemView {
 			this.save();
 			void this.changeLayout();
 		});
-		const hasAxes = this.plugin.settings.analysis.axes.length > 0;
 		select(
 			this.t('explorer.colourBy'),
 			this.state.colourBy,
-			COLOUR_BY.filter((c) => c !== 'relevance' || hasAxes),
+			COLOUR_BY,
 			(o) => this.t(`explorer.by.${o}`),
 			(v) => {
-				this.state.colourBy = v;
-				this.save();
-				this.renderMap();
+				this.setColour(v);
 			},
 		);
+		if (['relevance', 'nearest', 'relevanceBands'].includes(this.state.colourBy) && this.plugin.settings.analysis.axes.length === 0) {
+			bar.createSpan({ cls: 'semantic-atlas-message', text: this.t('relations.noAxes') });
+		}
 		select(this.t('explorer.sizeBy'), this.state.sizeBy, SIZE_BY, (o) => this.t(`explorer.size.${o}`), (v) => {
 			this.state.sizeBy = v;
 			this.save();
 			this.renderMap();
 		});
 		const filter = bar.createEl('input', { type: 'search', attr: { placeholder: this.t('landscape.filter'), 'aria-label': this.t('landscape.filterLabel') } });
-		filter.addEventListener('input', () => this.explorer?.setFilter(filter.value));
+		filter.value = this.state.filter;
+		filter.addEventListener('input', () => this.setFilter(filter.value));
 		const sub = bar.createEl('button', { text: this.t('explorer.submap.button') });
 		sub.addEventListener('click', (event) => {
 			const menu = new Menu();
@@ -784,9 +808,9 @@ export class ExplorerLeafView extends ItemView {
 		const three = this.state.mode === '3d';
 		this.mapHost?.toggle(!three);
 		this.spaceHost?.toggle(three);
-		void Promise.all([this.relevance(), three ? Promise.resolve(null) : this.positions(result, ids), three ? this.positions3d(result, ids) : Promise.resolve(null)]).then(([relevance, pos, pos3]) => {
+		void Promise.all([this.relevance(), three ? Promise.resolve(null) : this.positions(result, ids), three ? this.positions3d(result, ids) : Promise.resolve(null), this.axisCategories(result)]).then(([relevance, pos, pos3, axisCategories]) => {
 			if (ticket !== this.ticket) return;
-			const full: VariableContext = relevance ? { ...ctx, relevance } : ctx;
+			const full: VariableContext = { ...ctx, ...(relevance ? { relevance } : {}), ...(axisCategories ? { axisCategories } : {}) };
 			const { colours, legend } = encodeColours(this.state.colourBy, ids, full, this.plugin.t);
 			const size = sizes(sizeValues(this.state.sizeBy, ids, full), ids.length);
 			const index = new Map(ids.map((id, i) => [id, i]));
@@ -831,6 +855,7 @@ export class ExplorerLeafView extends ItemView {
 						? result.clusters.map((c) => ({ name: c.name, colour: colourOf(c.id), members: c.members.map((m) => index.get(m)).filter((i): i is number => i !== undefined) }))
 						: [],
 			});
+			explorer.setFilter(this.state.filter);
 			explorer.setEdgeKinds(this.state.edges);
 			explorer.setHalo(this.state.layout === 'physics' && this.state.physics.halo);
 			explorer.setPath(this.drift.path.map((p) => p.id));
@@ -890,6 +915,21 @@ export class ExplorerLeafView extends ItemView {
 		}
 	}
 
+	private async axisCategories(result: AnalysisResult): Promise<Map<string, string> | undefined> {
+		const by = this.state.colourBy;
+		if (by !== 'nearest' && by !== 'relevanceBands') return undefined;
+		try {
+			const axes = await this.plugin.analysis.axes();
+			const groups = landscapeGroups(result, by === 'nearest' ? 'nearest' : 'relevance', this.plugin.analysis.vectors(), axes, this.t('explorer.missing'));
+			const names = new Map(groups.groups.map((g) => [g.id, g.name]));
+			return new Map([...groups.byNote].flatMap(([id, group]) => names.has(group) ? [[id, names.get(group)!] as const] : []));
+		} catch (error) {
+			this.plugin.log.error('axis colours', error);
+			if (this.state.colourBy === by) new Notice(this.t('relations.relevanceError', { message: String(error) }));
+			return undefined;
+		}
+	}
+
 	private renderSpace(result: AnalysisResult, ids: string[], colours: string[], size: number[], edges: ExplorerEdge[], pos: Pos | null): void {
 		if (!this.spaceHost) return;
 		if (!this.space) {
@@ -938,14 +978,14 @@ export class ExplorerLeafView extends ItemView {
 				});
 			}
 		}
-		const index = new Map(ids.map((id, i) => [id, i]));
+		const filtered = filterSpace(ids, (id) => this.label(id), this.state.filter, edges);
+		const { visible, index } = filtered;
 		this.space.setData({
-			nodes: ids.map((id, i) => ({ id, label: this.label(id), x: pos ? pos.x[i]! : 0, y: pos ? pos.y[i]! : 0, z: pos?.z ? pos.z[i]! : 0, colour: colours[i]!, size: size[i]! })),
-			edges: edges.filter((e) => this.state.edges.includes(e.kind)).map((e) => ({ a: e.a, b: e.b })),
-			areas:
-				this.state.colourBy === 'cluster'
-					? result.clusters.map((c) => ({ name: c.name, members: c.members.map((m) => index.get(m)).filter((i): i is number => i !== undefined) }))
-					: [],
+			nodes: visible.map((i) => ({ id: ids[i]!, label: this.label(ids[i]!), x: pos ? pos.x[i]! : 0, y: pos ? pos.y[i]! : 0, z: pos?.z ? pos.z[i]! : 0, colour: colours[i]!, size: size[i]! })),
+			edges: filtered.edges.filter((e) => this.state.edges.includes(e.kind)).map(({ a, b }) => ({ a, b })),
+			areas: this.state.colourBy === 'cluster'
+				? result.clusters.map((c) => ({ name: c.name, members: c.members.map((m) => index.get(m)).filter((i): i is number => i !== undefined) }))
+				: [],
 		});
 		if (this.fitNext) {
 			this.fitNext = false;
@@ -1288,7 +1328,7 @@ export class ExplorerLeafView extends ItemView {
 	private applyFocus(): void {
 		const id = this.pendingFocus;
 		if (!id || this.readyTicket !== this.ticket || !this.explorer || !this.current()) return;
-		if (!this.current()?.notes.has(id) || !this.ids.includes(id) || (this.state.mode === '2d' && !this.explorer.visibleIds().includes(id))) {
+		if (!this.current()?.notes.has(id) || !this.ids.includes(id) || (this.state.mode === '2d' ? !this.explorer.visibleIds().includes(id) : !titleMatches(this.label(id), this.state.filter))) {
 			this.pendingFocus = null;
 			new Notice(this.t('navigation.notVisible'));
 			return;
@@ -1564,5 +1604,36 @@ export class ExplorerLeafView extends ItemView {
 			this.renderToolbar(true);
 			this.renderSide();
 		});
+	}
+}
+
+/** Obsidian leaf wrapper; the same controller can also be hosted in Landscape. */
+export class ExplorerLeafView extends ItemView {
+	private readonly controller: ExplorerController;
+
+	constructor(leaf: WorkspaceLeaf, private readonly plugin: SemanticAtlasPlugin) {
+		super(leaf);
+		this.controller = new ExplorerController(leaf, plugin, this.contentEl);
+		this.addChild(this.controller);
+	}
+
+	getViewType(): string { return VIEW_TYPE_EXPLORER; }
+	getDisplayText(): string { return this.plugin.t('explorer.title'); }
+	override getIcon(): string { return 'orbit'; }
+	override getState(): Record<string, unknown> { return { ...super.getState(), ...this.controller.getState() }; }
+	override async setState(state: unknown, result: ViewStateResult): Promise<void> {
+		this.controller.setState(state);
+		await super.setState(state, result);
+	}
+	override async onOpen(): Promise<void> { await this.controller.onOpen(); }
+	override onResize(): void { this.controller.onResize(); }
+	override async onClose(): Promise<void> { await this.controller.onClose(); }
+	selectedNote(): string | null { return this.controller.selectedNote(); }
+	focusNote(id: string): void { this.controller.focusNote(id); }
+	isGlobal(): boolean { return this.controller.isGlobal(); }
+	showSuggestions(): void { this.controller.showSuggestions(); }
+	update3dWidgetVisibility(): void { this.controller.update3dWidgetVisibility(); }
+	openLocalResult(original: AnalysisResult, result: AnalysisResult, id: string): boolean {
+		return this.controller.openLocalResult(original, result, id);
 	}
 }
