@@ -13,6 +13,8 @@ The link graph shows the explicit links between your notes, laid out by a force 
 
 No shortcut is assigned by default. You can set one in **Settings → Hotkeys**.
 
+When you switch from an editor or another Semantic Atlas graph, the current note is selected. In a local link graph, double-clicking a note already open in an editor switches to the global link graph and selects it; otherwise it opens the note. If the current filter hides the note, the view shows a notice.
+
 ## Controls
 
 - **Filter by name, path or tag** matches a file name or path without regard to case. `tag:work` or `tag:#work` instead matches notes tagged `#work` or a nested tag such as `#work/project`, including tags in front matter. Attachment files have no tags and are excluded by a tag filter. Other Obsidian search operators and file contents are not searched.

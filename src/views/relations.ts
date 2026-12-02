@@ -1,4 +1,4 @@
-import { ItemView, TFile, setIcon, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
+import { ItemView, Notice, TFile, setIcon, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
 import { RelationsView, type ClusterInfo, type ExplorerLegend, type LinkLayer, type OpenInfo } from '@semanticatlas/core';
 import { collectRelations, relationOverlays, withSemanticGroups, type CollectedRelations } from '../adapter/collect';
 import { linkResolver, readAttachments, readNotes } from '../adapter/vault';
@@ -70,6 +70,7 @@ export class RelationsLeafView extends ItemView {
 	private expandedEl: HTMLElement | null = null;
 	private filterTimer: number | null = null;
 	private focusFiltered = false;
+	private pendingSelection: string | null = null;
 
 	constructor(
 		leaf: WorkspaceLeaf,
@@ -80,6 +81,25 @@ export class RelationsLeafView extends ItemView {
 
 	getViewType(): string {
 		return VIEW_TYPE_RELATIONS;
+	}
+
+	selectedNote(): string | null { return this.graph?.getViewState().selected ?? (this.state.local ? this.lastNote : null); }
+
+	focusNote(id: string): void {
+		this.pendingSelection = id;
+		if (this.state.local && this.lastNote !== id) {
+			this.lastNote = id;
+			this.refresh();
+			return;
+		}
+		this.applyPendingSelection();
+	}
+
+	private applyPendingSelection(): void {
+		if (!this.graph || !this.data || !this.pendingSelection) return;
+		const id = this.pendingSelection;
+		this.pendingSelection = null;
+		if (!this.graph.centerOn(id)) new Notice(this.plugin.t('navigation.notVisible'));
 	}
 
 	getDisplayText(): string {
@@ -155,7 +175,7 @@ export class RelationsLeafView extends ItemView {
 		);
 		this.registerEvent(this.app.workspace.on('css-change', () => this.graph?.refreshTheme()));
 		this.registerEvent(this.app.workspace.on('active-leaf-change', (leaf) => {
-			if (this.expanded && leaf !== this.leaf) this.setExpanded(false);
+			if (this.expanded && leaf !== this.leaf) this.setExpanded(false, false);
 		}));
 		this.register(this.plugin.analysis.onChange(() => {
 			if (this.semanticGroupsKey() !== this.groupsKey) this.refresh();
@@ -188,7 +208,7 @@ export class RelationsLeafView extends ItemView {
 		this.data = null;
 	}
 
-	private setExpanded(expanded: boolean): void {
+	private setExpanded(expanded: boolean, restoreFocus = true): void {
 		const host = this.host;
 		if (!host || expanded === this.expanded) return;
 		this.expanded = expanded;
@@ -202,7 +222,7 @@ export class RelationsLeafView extends ItemView {
 		}
 		this.renderNavigation();
 		this.graph?.notifyResize();
-		this.navigationEl?.querySelector<HTMLButtonElement>('[data-expand]')?.focus();
+		if (restoreFocus) this.navigationEl?.querySelector<HTMLButtonElement>('[data-expand]')?.focus();
 	}
 
 	private renderNavigation(): void {
@@ -437,8 +457,9 @@ export class RelationsLeafView extends ItemView {
 			const canvas = host.querySelector<HTMLCanvasElement>('.sa-relations-canvas');
 			if (!canvas) throw new Error('Link graph canvas not found');
 			this.pinchCleanup = installRelationsPinch(canvas, this.graph);
-			this.refresh();
+			this.refresh(false);
 			if (previous) this.graph.setViewState({ ...previous, focus: this.state.local ? this.lastNote : null, depth: this.state.depth }, { animate: false });
+			this.applyPendingSelection();
 		} catch (error) {
 			if (ticket !== this.mountTicket) return;
 			this.plugin.log.error('relations view', error);
@@ -454,7 +475,7 @@ export class RelationsLeafView extends ItemView {
 		}, REFRESH_DELAY_MS);
 	}
 
-	private refresh(): void {
+	private refresh(selectPending = true): void {
 		if (!this.graph) return;
 		const started = performance.now();
 		const previous = this.graph.getViewState();
@@ -476,6 +497,7 @@ export class RelationsLeafView extends ItemView {
 		if (!this.focusFiltered && previous.selected !== null && previous.focus === current.focus && previous.selected !== current.selected) {
 			this.graph.setViewState({ ...current, selected: previous.selected }, { animate: false });
 		}
+		if (selectPending) this.applyPendingSelection();
 		void this.updateStyles();
 		this.plugin.log.debug(`relations: ${data.nodes.length} notes, ${data.edges.length} edges in ${Math.round(performance.now() - started)} ms`);
 	}
@@ -584,13 +606,14 @@ export class RelationsLeafView extends ItemView {
 	private async openNote(id: string, info?: OpenInfo): Promise<void> {
 		// From a tab in the main area, open notes in a new tab; from a sidebar, in the main area.
 		const inMainArea = this.leaf.getRoot() === this.app.workspace.rootSplit;
-		const leaf = this.app.workspace.getLeaf(inMainArea ? 'tab' : false);
 		if (info?.unresolved) {
 			// Same behaviour as clicking an unresolved link: Obsidian creates the note.
 			await this.app.workspace.openLinkText(id, this.lastNote ?? '', inMainArea ? 'tab' : false);
 			return;
 		}
 		const file = this.app.vault.getFileByPath(id);
-		if (file instanceof TFile) await leaf.openFile(file);
+		if (file instanceof TFile && this.state.local && this.plugin.isNoteOpen(id)) {
+			await this.plugin.openRelations({ local: false }, 'tab', id);
+		} else if (file instanceof TFile) await this.app.workspace.getLeaf(inMainArea ? 'tab' : false).openFile(file);
 	}
 }

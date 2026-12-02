@@ -1,4 +1,4 @@
-import { Menu, Notice, Platform, Plugin, TFile, getLanguage, type Events, type WorkspaceLeaf } from 'obsidian';
+import { MarkdownView, Menu, Notice, Platform, Plugin, TFile, getLanguage, type Events, type WorkspaceLeaf } from 'obsidian';
 import { createAtlas, type Atlas } from '@semanticatlas/core';
 import engineWasm from '@semanticatlas/engine/engine.wasm';
 import { createTranslator, pickLocale, type Translate } from './i18n';
@@ -42,6 +42,8 @@ export default class SemanticAtlasPlugin extends Plugin {
 	private readonly ribbon = new Map<RibbonAction, HTMLElement>();
 	private readonly explorerOrigins = new Map<string, WorkspaceLeaf>();
 	private layoutReady = false;
+	private navigationLeaf: WorkspaceLeaf | null = null;
+	private navigationTransitions = 0;
 
 	override async onload(): Promise<void> {
 		this.t = createTranslator(pickLocale(getLanguage()));
@@ -179,6 +181,21 @@ export default class SemanticAtlasPlugin extends Plugin {
 		this.registerView(VIEW_TYPE_LANDSCAPE, (leaf) => new LandscapeView(leaf, this));
 		this.addCommand({ id: 'open-landscape', name: this.t('commands.openLandscape'), callback: () => void this.openLandscape() });
 		this.registerView(VIEW_TYPE_EXPLORER, (leaf) => new ExplorerLeafView(leaf, this));
+		this.navigationLeaf = this.activeNavigationView()?.leaf ?? null;
+		this.registerEvent(this.app.workspace.on('active-leaf-change', (leaf) => {
+			const previous = this.navigationLeaf;
+			this.navigationLeaf = leaf;
+			if (!leaf || leaf === previous || this.navigationTransitions) return;
+			const note = this.noteInLeaf(previous);
+			if (!note) return;
+			const type = leaf.getViewState().type;
+			if (type !== VIEW_TYPE_EXPLORER && type !== VIEW_TYPE_RELATIONS && type !== VIEW_TYPE_LANDSCAPE) return;
+			void leaf.loadIfDeferred().then(() => {
+				if (this.navigationLeaf !== leaf) return;
+				const view = leaf.view;
+				if (view instanceof ExplorerLeafView || view instanceof RelationsLeafView || view instanceof LandscapeView) view.focusNote(note);
+			});
+		}));
 		this.addCommand({ id: 'open-explorer', name: this.t('commands.openExplorer'), callback: () => void this.openExplorer(null) });
 		this.createRibbon();
 		this.addCommand({
@@ -429,14 +446,56 @@ export default class SemanticAtlasPlugin extends Plugin {
 		new LlmNamingModal(this.app, this).open();
 	}
 
+	private noteInLeaf(leaf: WorkspaceLeaf | null): string | null {
+		const view = leaf?.view;
+		if (view instanceof MarkdownView) return view.file?.path ?? null;
+		if (view instanceof ExplorerLeafView || view instanceof RelationsLeafView || view instanceof LandscapeView) return view.selectedNote();
+		return null;
+	}
+
+	private activeNavigationView(): MarkdownView | ExplorerLeafView | RelationsLeafView | LandscapeView | null {
+		const workspace = this.app.workspace;
+		return workspace.getActiveViewOfType(MarkdownView) ?? workspace.getActiveViewOfType(ExplorerLeafView) ??
+			workspace.getActiveViewOfType(RelationsLeafView) ?? workspace.getActiveViewOfType(LandscapeView);
+	}
+
+	private async navigate(action: () => Promise<void>): Promise<void> {
+		this.navigationTransitions++;
+		try { await action(); } finally { this.navigationTransitions--; }
+	}
+
+	/** The active graph selection takes precedence over Obsidian's last active note. */
+	private currentNote(): string | null {
+		const view = this.activeNavigationView();
+		if (view instanceof ExplorerLeafView || view instanceof RelationsLeafView || view instanceof LandscapeView) {
+			const selected = view.selectedNote();
+			if (selected) return selected;
+		}
+		return this.app.workspace.getActiveFile()?.path ?? null;
+	}
+
+	isNoteOpen(path: string): boolean {
+		return this.app.workspace.getLeavesOfType('markdown').some((leaf) => {
+			if (leaf.view instanceof MarkdownView) return leaf.view.file?.path === path;
+			const state: unknown = leaf.getViewState().state;
+			return typeof state === 'object' && state !== null && 'file' in state && state.file === path;
+		});
+	}
+
 	/** Opens the explorer (or reveals it), centred on `focus` when given. */
 	async openExplorer(focus: string | null, suggestions = false): Promise<void> {
 		const { workspace } = this.app;
-		const leaf = workspace.getLeavesOfType(VIEW_TYPE_EXPLORER)[0] ?? workspace.getLeaf('tab');
-		if (leaf.view.getViewType() !== VIEW_TYPE_EXPLORER) await leaf.setViewState({ type: VIEW_TYPE_EXPLORER, active: true, state: focus ? { focus } : {} });
-		else if (focus && leaf.view instanceof ExplorerLeafView) leaf.view.focusNote(focus);
-		if (suggestions && leaf.view instanceof ExplorerLeafView) leaf.view.showSuggestions();
-		await workspace.revealLeaf(leaf);
+		const target = focus ?? this.currentNote();
+		await this.navigate(async () => {
+			const candidates = workspace.getLeavesOfType(VIEW_TYPE_EXPLORER);
+			for (const candidate of candidates) await candidate.loadIfDeferred();
+			const leaf = candidates.find((candidate) => candidate.view instanceof ExplorerLeafView && candidate.view.isGlobal()) ?? workspace.getLeaf('tab');
+			if (leaf.view.getViewType() !== VIEW_TYPE_EXPLORER) await leaf.setViewState({ type: VIEW_TYPE_EXPLORER, active: true, state: target ? { focus: target } : {} });
+			else if (target && leaf.view instanceof ExplorerLeafView) leaf.view.focusNote(target);
+			if (suggestions && leaf.view instanceof ExplorerLeafView) leaf.view.showSuggestions();
+			await workspace.revealLeaf(leaf);
+			workspace.setActiveLeaf(leaf, { focus: true });
+		});
 	}
 
 	async openLocalExplorer(file: TFile): Promise<void> {
@@ -560,9 +619,15 @@ export default class SemanticAtlasPlugin extends Plugin {
 
 	async openLandscape(): Promise<void> {
 		const { workspace } = this.app;
-		const leaf = workspace.getLeavesOfType(VIEW_TYPE_LANDSCAPE)[0] ?? workspace.getLeaf('tab');
-		if (leaf.view.getViewType() !== VIEW_TYPE_LANDSCAPE) await leaf.setViewState({ type: VIEW_TYPE_LANDSCAPE, active: true });
-		await workspace.revealLeaf(leaf);
+		const focus = this.currentNote();
+		await this.navigate(async () => {
+			const leaf = workspace.getLeavesOfType(VIEW_TYPE_LANDSCAPE)[0] ?? workspace.getLeaf('tab');
+			await leaf.loadIfDeferred();
+			if (leaf.view.getViewType() !== VIEW_TYPE_LANDSCAPE) await leaf.setViewState({ type: VIEW_TYPE_LANDSCAPE, active: true });
+			if (focus && leaf.view instanceof LandscapeView) leaf.view.focusNote(focus);
+			await workspace.revealLeaf(leaf);
+			workspace.setActiveLeaf(leaf, { focus: true });
+		});
 	}
 
 	private async openRandomClose(file: TFile): Promise<void> {
@@ -583,16 +648,22 @@ export default class SemanticAtlasPlugin extends Plugin {
 	}
 
 	/** Reveals an existing link graph in the same mode, or opens one. */
-	async openRelations(state: Partial<RelationsViewState>, where: 'tab' | 'sidebar'): Promise<void> {
+	async openRelations(state: Partial<RelationsViewState>, where: 'tab' | 'sidebar', focus?: string | null): Promise<void> {
 		const { workspace } = this.app;
-		const existing = workspace.getLeavesOfType(VIEW_TYPE_RELATIONS).find((leaf) => {
-			const view = leaf.getViewState().state as Partial<RelationsViewState> | undefined;
-			return (view?.local ?? false) === (state.local ?? false);
+		const target = focus ?? this.currentNote();
+		await this.navigate(async () => {
+			const existing = workspace.getLeavesOfType(VIEW_TYPE_RELATIONS).find((leaf) => {
+				const view = leaf.getViewState().state as Partial<RelationsViewState> | undefined;
+				return (view?.local ?? false) === (state.local ?? false);
+			});
+			const leaf: WorkspaceLeaf | null = existing ?? (where === 'tab' ? workspace.getLeaf('tab') : workspace.getRightLeaf(false));
+			if (!leaf) return;
+			await leaf.loadIfDeferred();
+			if (!existing) await leaf.setViewState({ type: VIEW_TYPE_RELATIONS, active: true, state });
+			if (target && leaf.view instanceof RelationsLeafView) leaf.view.focusNote(target);
+			await workspace.revealLeaf(leaf);
+			workspace.setActiveLeaf(leaf, { focus: true });
 		});
-		const leaf: WorkspaceLeaf | null = existing ?? (where === 'tab' ? workspace.getLeaf('tab') : workspace.getRightLeaf(false));
-		if (!leaf) return;
-		if (!existing) await leaf.setViewState({ type: VIEW_TYPE_RELATIONS, active: true, state });
-		await workspace.revealLeaf(leaf);
 	}
 
 	/** Called by Obsidian when data.json changed on disk, for example after a sync. */

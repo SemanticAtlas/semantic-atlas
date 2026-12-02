@@ -8,6 +8,8 @@ Opening a note from the explorer keeps that explorer open in its own tab. From t
 
 From an indexed open note, choose **Open local semantic graph** in the editor menu, ribbon menu or command palette. It creates a separate sub-map of the note and up to 19 of its closest analysed notes, with its own clusters and layout. It is a snapshot, not a view that automatically follows later notes. It needs at least 10 available notes; the breadcrumb returns to the complete map. **Open local link graph** is separate and follows explicit links around the active note.
 
+When you move from a note or another Semantic Atlas graph to the explorer, the current note is selected. In a local semantic graph, double-clicking a note already open in an editor switches to the complete explorer and selects it; otherwise it opens the note. A notice explains when a filter or the index prevents the note from being shown.
+
 ## Layouts
 
 - **t-SNE** (default), **UMAP** and **PaCMAP**: projections of the notes' vectors, computed on your device in a background worker (about 1 to 3 seconds for 500 notes). Each one is computed once per analysis and level; after a new analysis, it starts from the previous map and is aligned on it, so that the map changes little when a few notes change. Above 5,000 notes, a sample is projected and the other notes are placed among their neighbours.

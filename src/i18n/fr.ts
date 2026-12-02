@@ -235,6 +235,7 @@ export const fr: Record<MessageKey, string> = {
 	'relations.filter': "Filtrer par nom, chemin ou tag:",
 	'relations.hideOrphans': "Masquer les notes sans liens",
 	'relations.focusFiltered': "La note active est exclue par les filtres du graphe.",
+	'navigation.notVisible': "La note n'est pas disponible dans cette vue ou est masquée par ses filtres.",
 	'random.none': "Aucune note proche trouvée pour cette note.",
 	'clear.title': "Effacer toutes les données de l'extension",
 	'clear.body': "Cela supprime l'index sémantique de ce vault sur cet appareil. Vos notes ne sont pas touchées.",

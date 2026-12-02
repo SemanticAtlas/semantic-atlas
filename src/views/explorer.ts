@@ -258,6 +258,10 @@ export class ExplorerLeafView extends ItemView {
 		this.applyFocus();
 	}
 
+	/** Global views are distinct from semantic sub-maps opened around a note. */
+	isGlobal(): boolean { return this.levels.length === 0; }
+	selectedNote(): string | null { return this.selected; }
+
 	/** Opens the shared suggestions panel, including its link decisions. */
 	showSuggestions(): void {
 		this.state.panel = 'suggestions';
@@ -341,7 +345,7 @@ export class ExplorerLeafView extends ItemView {
 			}
 		}, true);
 		this.registerEvent(this.app.workspace.on('active-leaf-change', (leaf) => {
-			if (this.expanded && leaf !== this.leaf) this.setExpanded(false);
+			if (this.expanded && leaf !== this.leaf) this.setExpanded(false, false);
 		}));
 		this.updateDragging();
 		this.register(this.plugin.analysis.onChange(() => this.render(false)));
@@ -432,7 +436,7 @@ export class ExplorerLeafView extends ItemView {
 		}
 	}
 
-	private setExpanded(expanded: boolean): void {
+	private setExpanded(expanded: boolean, restoreFocus = true): void {
 		const main = this.mainEl;
 		if (!main || this.expanded === expanded) return;
 		this.expanded = expanded;
@@ -446,7 +450,7 @@ export class ExplorerLeafView extends ItemView {
 		}
 		this.renderNavigation();
 		this.onResize();
-		this.navigationEl?.querySelector<HTMLButtonElement>('[data-expand]')?.focus();
+		if (restoreFocus) this.navigationEl?.querySelector<HTMLButtonElement>('[data-expand]')?.focus();
 	}
 
 	private renderNavigation(): void {
@@ -486,6 +490,10 @@ export class ExplorerLeafView extends ItemView {
 	private openNote(id: string): void {
 		const file = this.app.vault.getFileByPath(id);
 		if (!(file instanceof TFile)) return;
+		if (!this.isGlobal() && this.plugin.isNoteOpen(id)) {
+			void this.plugin.openExplorer(id);
+			return;
+		}
 		const target = this.app.workspace.getLeaf('tab');
 		void target.openFile(file).then(() => {
 			this.plugin.rememberExplorerOrigin(file.path, this.leaf);
@@ -1279,7 +1287,12 @@ export class ExplorerLeafView extends ItemView {
 
 	private applyFocus(): void {
 		const id = this.pendingFocus;
-		if (!id || this.readyTicket !== this.ticket || !this.explorer || !this.current()?.notes.has(id) || !this.ids.includes(id)) return;
+		if (!id || this.readyTicket !== this.ticket || !this.explorer || !this.current()) return;
+		if (!this.current()?.notes.has(id) || !this.ids.includes(id) || (this.state.mode === '2d' && !this.explorer.visibleIds().includes(id))) {
+			this.pendingFocus = null;
+			new Notice(this.t('navigation.notVisible'));
+			return;
+		}
 		this.pendingFocus = null;
 		this.selectNote(id);
 	}

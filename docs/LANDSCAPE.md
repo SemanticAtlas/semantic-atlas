@@ -4,6 +4,8 @@ The landscape shows the vault by meaning: the themes your notes form, how they s
 
 Run **Open the landscape**. The analysis runs by itself in the background a few seconds after the index is ready, then 30 seconds after the index last changed. **Update the analysis** (command, or the button of the view) runs it now. It needs at least 10 indexed notes.
 
+When you switch to the landscape from a note or another Semantic Atlas graph, its map selects the current note. If a filter or the index prevents the note from being shown, a notice explains this.
+
 ## Tabs
 
 | Tab | What it shows |

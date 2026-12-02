@@ -232,6 +232,7 @@ export const en = {
 	'relations.filter': "Filter name, path or tag:",
 	'relations.hideOrphans': "Hide unlinked notes",
 	'relations.focusFiltered': "The current note is excluded by the graph filters.",
+	'navigation.notVisible': 'The note is not available in this view or is hidden by its filters.',
 	'random.none': "No close note found for this note.",
 	'clear.title': "Clear all data of the plugin",
 	'clear.body': "This deletes the semantic index of this vault on this device. Your notes are not touched.",

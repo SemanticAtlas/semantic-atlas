@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Keep the current note selected when navigating between the editor and Semantic Atlas graphs; double-click an already open note in a local graph to find it in the corresponding global view.
 - Indexing progress now includes already up-to-date notes when resuming an interrupted vault.
 - The 3D ground is opaque and extends to the horizon; notes and stars behind it are hidden.
 - Use core 0.21.0 to enable 3D environment and display controls and note hover previews in the explorer.

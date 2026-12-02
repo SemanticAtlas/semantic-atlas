@@ -112,6 +112,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Keep the current note selected when navigating between the editor and Semantic Atlas graphs; double-click an already open note in a local graph to find it in the corresponding global view.
 - Indexing progress now includes already up-to-date notes when resuming an interrupted vault.
 - The 3D ground is opaque and extends to the horizon; notes and stars behind it are hidden.
 - Use core 0.21.0 to enable 3D environment and display controls and note hover previews in the explorer.
@@ -290,6 +291,8 @@ Opening a note from the explorer keeps that explorer open in its own tab. From t
 
 From an indexed open note, choose **Open local semantic graph** in the editor menu, ribbon menu or command palette. It creates a separate sub-map of the note and up to 19 of its closest analysed notes, with its own clusters and layout. It is a snapshot, not a view that automatically follows later notes. It needs at least 10 available notes; the breadcrumb returns to the complete map. **Open local link graph** is separate and follows explicit links around the active note.
 
+When you move from a note or another Semantic Atlas graph to the explorer, the current note is selected. In a local semantic graph, double-clicking a note already open in an editor switches to the complete explorer and selects it; otherwise it opens the note. A notice explains when a filter or the index prevents the note from being shown.
+
 ## Layouts
 
 - **t-SNE** (default), **UMAP** and **PaCMAP**: projections of the notes' vectors, computed on your device in a background worker (about 1 to 3 seconds for 500 notes). Each one is computed once per analysis and level; after a new analysis, it starts from the previous map and is aligned on it, so that the map changes little when a few notes change. Above 5,000 notes, a sample is projected and the other notes are placed among their neighbours.
@@ -387,6 +390,8 @@ The landscape shows the vault by meaning: the themes your notes form, how they s
 
 Run **Open the landscape**. The analysis runs by itself in the background a few seconds after the index is ready, then 30 seconds after the index last changed. **Update the analysis** (command, or the button of the view) runs it now. It needs at least 10 indexed notes.
 
+When you switch to the landscape from a note or another Semantic Atlas graph, its map selects the current note. If a filter or the index prevents the note from being shown, a notice explains this.
+
 ## Tabs
 
 | Tab | What it shows |
@@ -467,6 +472,8 @@ The link graph shows the explicit links between your notes, laid out by a force 
 | **Open local link graph** | The notes around the active note, in the right sidebar. It follows the note you open. |
 
 No shortcut is assigned by default. You can set one in **Settings → Hotkeys**.
+
+When you switch from an editor or another Semantic Atlas graph, the current note is selected. In a local link graph, double-clicking a note already open in an editor switches to the global link graph and selects it; otherwise it opens the note. If the current filter hides the note, the view shows a notice.
 
 ## Controls
 

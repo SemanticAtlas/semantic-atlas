@@ -48,6 +48,7 @@ export class LandscapeView extends ItemView {
 	private quality: HTMLDetailsElement | null = null;
 	private map: MapView | null = null;
 	private shown: AnalysisResult | null = null;
+	private pendingSelection: string | null = null;
 	private ticket = 0;
 
 	constructor(
@@ -59,6 +60,15 @@ export class LandscapeView extends ItemView {
 
 	getViewType(): string {
 		return VIEW_TYPE_LANDSCAPE;
+	}
+
+	selectedNote(): string | null { return this.map?.getViewState().selected ?? this.pendingSelection; }
+
+	focusNote(id: string): void {
+		this.pendingSelection = id;
+		this.state.tab = 'map';
+		this.app.workspace.requestSaveLayout();
+		this.render(true);
 	}
 
 	getDisplayText(): string {
@@ -307,6 +317,11 @@ export class LandscapeView extends ItemView {
 			groups: grouping.groups,
 		});
 		this.map.setFilter(this.state.filter);
+		if (this.pendingSelection) {
+			const id = this.pendingSelection;
+			this.pendingSelection = null;
+			if (!this.map.centerOn(id)) new Notice(this.t('navigation.notVisible'));
+		}
 	}
 
 	// ---- clusters -------------------------------------------------------------------------
