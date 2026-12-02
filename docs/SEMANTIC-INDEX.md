@@ -107,6 +107,10 @@ Click the **Ask your vault** ribbon icon (two speech bubbles), or select it in t
 
 Each excerpt is at most 1,200 characters. Retrieval works without a language model. When no passage is available, the beginning of the note body is used instead, with front matter omitted. The ordinary semantic search also offers **Ask about these sources** for selected results or the first five if none are selected.
 
+![Question view with a question and automatic source selection](screenshots/desktop/ask-vault.png)
+
+![Automatically selected source excerpts reviewed before a model request](screenshots/desktop/sources-review.png)
+
 With an optional language model configured, the complete prompt, question, note paths and excerpts, destination and model are displayed before **Send question and excerpts**. This sends that information to the configured endpoint, which may be remote and charge for the request. The model's generated answer and numbered citations are not verified: check the linked sources, and treat notes and model output as untrusted. No response or source is saved automatically. If a source or index changes before sending, search again.
 
 For optional web research, select a Brave Search API key in Obsidian's secret storage under the language-model settings. **Search the web** sends the question shown in the dialog to Brave. Search results are snippets, not full pages; explicitly select the results to include in the model prompt. Review the final prompt and destination before sending. Search and model providers may charge separately, and external pages and model responses are untrusted.

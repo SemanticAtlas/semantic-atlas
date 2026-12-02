@@ -16,6 +16,10 @@ When you switch to the landscape from a note or another Semantic Atlas graph, it
 | **Structure** | A heatmap compares each semantic cluster with every configured interest axis. A cell is the mean cosine similarity (−1 to 1) of the cluster's notes with an available vector; the colours are relative to the smallest and largest displayed cell means. The count beneath an axis is the number of analysed notes for which it is the closest axis. Select a cluster or its count for its notes, an axis for all scored notes, the count for the closest notes, or a cell or overall mean for its contributing notes and scores. The matrix requires interest axes and the local model; unavailable vectors are excluded from means, not counted as zero. Below it, compare agreement (AMI, ARI) between semantic clusters, link communities, folders and tags; compare link modularity to random graphs; inspect clusters without internal links, scattered folders and misplaced notes. These views never move or change a note. |
 | **Axes** | For each interest axis declared in the settings, how close each cluster is (mean centile of its notes) and the notes closest to the axis. |
 
+![Landscape timeline with a line chart and a table of notes by group and month](screenshots/desktop/over-time.png)
+
+![Landscape structure heatmap comparing clusters and interest axes](screenshots/desktop/structure.png)
+
 The **Quality of the analysis** panel, under the tabs, tells how far the clusters can be trusted. Gauges show their numeric values beside the visual scale, including negative values; unavailable measures have no gauge. Isolation is one minus the cosine similarity to the nearest note, on a 0-to-2 scale.
 
 - **modularity**: how much more the notes resemble their own cluster than the others; below 0.3 the themes are weakly separated, above 0.5 they are clear;
