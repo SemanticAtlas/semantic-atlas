@@ -14,7 +14,7 @@ When you move from a note or another Semantic Atlas graph to the explorer, the c
 
 Click a node to select it and animate the camera towards it, in 2D or 3D. A closer zoom you chose is retained; reduced-motion preferences are respected. **Show everything** restores the whole map.
 
-The selected note's existing links are highlighted. **Weak semantic connections**, enabled by default, also draws dashed lines to its nearest indexed neighbours that do not already have an explicit link, embed or property connection. Labels show cosine similarity as a percentage (−100 % to 100 %), not a probability that the notes should be linked. The same scores are available in the note panel. They depend on the embedding model; they are not saved to your notes. Turn the option off to hide them. The existing **Suggested** links and their review remain separate.
+The selected note's existing links are highlighted. **Weak semantic connections**, enabled by default, also draws dashed lines to its nearest indexed neighbours that do not already have an explicit link, embed or property connection. Labels show cosine similarity as a percentage (−100 % to 100 %), not a probability that the notes should be linked. The same scores are available in the note panel. They depend on the embedding model; they are not saved to your notes. Turn the option off to hide them. The existing **Suggested** links and their review remain separate. See the [mobile 2D](screenshots/mobile/focus-2d.png) and [3D](screenshots/mobile/focus-3d.png) examples.
 
 ## Layouts
 

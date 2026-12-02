@@ -874,6 +874,12 @@
 	}
 }
 
+/* Keep the map stable when the selected note's details grow on a phone. */
+.is-mobile .semantic-atlas-explorer:not(.semantic-atlas-explorer-expanded) .semantic-atlas-explorer-map {
+	flex: 0 0 auto;
+	height: min(52vh, 480px);
+}
+
 .semantic-atlas-explorer-side h3 {
 	font-size: var(--font-ui-medium);
 	margin: var(--size-4-2) 0 var(--size-4-1);

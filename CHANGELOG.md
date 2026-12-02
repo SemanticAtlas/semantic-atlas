@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Keep the mobile map height stable when a selected note opens its details.
 - Move the 3D navigation widget choice to the map toolbar and add a per-view off option.
 - Combine the landscape map and explorer in Landscape → Map, with 2D/3D, shared title filtering, axis colours, projections, physics and explorer controls. Existing explorer commands open the unified map.
 - Refresh desktop screenshots of the graph, landscape, question and statistics views using a synthetic vault.
