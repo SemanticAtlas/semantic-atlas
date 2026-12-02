@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Keep and display a local history of indexing runs, including processed notes, failures, active time and throughput.
 - A dedicated question view with a visible ribbon shortcut and local source selection before the model request.
 - Optional web search snippets and reviewed, per-note edits following a source-backed answer; Anthropic API and authenticated Ollama endpoints are supported.
 - Explore the notes behind timeline groups, periods and individual counts, with group terms and period breakdowns.

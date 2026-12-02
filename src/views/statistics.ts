@@ -2,6 +2,7 @@ import { getAllTags, ItemView, type WorkspaceLeaf } from 'obsidian';
 import type SemanticAtlasPlugin from '../main';
 import { VaultStatistics, type Distribution, type VaultStatisticsResult } from '../statistics/vault';
 import type { MessageKey } from '../i18n';
+import { formatIndexRate } from './index-progress';
 
 export const VIEW_TYPE_STATISTICS = 'semantic-atlas-statistics';
 
@@ -28,11 +29,40 @@ export class StatisticsView extends ItemView {
 		this.contentEl.addClass('semantic-atlas-statistics');
 		this.contentEl.createEl('h2', { text: this.plugin.t('stats.title') });
 		this.contentEl.createEl('p', { cls: 'semantic-atlas-message', text: this.plugin.t('stats.intro') });
+		const indexing = this.contentEl.createDiv();
+		this.renderIndexing(indexing);
+		this.register(this.plugin.index.onChange(() => this.renderIndexing(indexing)));
 		this.refreshButton = this.contentEl.createEl('button', { text: this.plugin.t('stats.refresh') });
 		this.refreshButton.addEventListener('click', () => void this.refresh());
 		this.status = this.contentEl.createEl('p', { attr: { role: 'status' } });
 		this.body = this.contentEl.createDiv();
 		await this.refresh();
+	}
+
+	private renderIndexing(body: HTMLElement): void {
+		const t = this.plugin.t;
+		body.empty();
+		body.createEl('h3', { text: t('stats.index.title') });
+		const state = this.plugin.index.getState();
+		body.createEl('p', { text: t('stats.index.current', { count: state.indexedNotes, model: this.plugin.index.model.id }) });
+		body.createEl('p', { cls: 'semantic-atlas-message', text: t('stats.index.explanation') });
+		const runs = this.plugin.index.indexHistory();
+		if (!runs.length) { body.createEl('p', { text: t('stats.index.none') }); return; }
+		const scroll = body.createDiv({ cls: 'semantic-atlas-stats-scroll' });
+		const table = scroll.createEl('table', { cls: 'semantic-atlas-stats-table' });
+		const header = table.createEl('thead').createEl('tr');
+		for (const key of ['date', 'model', 'status', 'indexed', 'failed', 'time', 'rate', 'total'] as const) {
+			header.createEl('th', { text: t(`stats.index.${key}`), attr: { scope: 'col' } });
+		}
+		const rows = table.createEl('tbody');
+		for (const run of runs) {
+			const tr = rows.createEl('tr');
+			const rate = run.activeMs > 0 ? run.indexed * 1000 / run.activeMs : null;
+			const cells = [new Date(run.startedAt).toLocaleString(), run.model, t(`stats.index.status.${run.status}`),
+				run.indexed.toLocaleString(), run.failed.toLocaleString(), t('stats.index.seconds', { value: (run.activeMs / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 }) }),
+				formatIndexRate(rate, t) || '—', run.indexedTotal.toLocaleString()];
+			for (const value of cells) tr.createEl('td', { text: value });
+		}
 	}
 
 	override async onClose(): Promise<void> {

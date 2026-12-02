@@ -323,6 +323,8 @@ export class SemanticAtlasSettingTab extends PluginSettingTab {
 		};
 		showState(plugin.index.getState());
 		this.unsubscribeIndex = plugin.index.onChange(showState);
+		new Setting(el).setName(t('stats.index.title')).setDesc(t('stats.index.settingsDesc'))
+			.addButton((button) => button.setButtonText(t('stats.index.open')).onClick(() => void plugin.openStatistics()));
 
 		const device = { mobile: Platform.isMobile, cores: navigator.hardwareConcurrency, sharedMemory: typeof SharedArrayBuffer !== 'undefined' };
 		const current = performanceDefaults(plugin.settings.index.performance, plugin.settings.index.threads, device);

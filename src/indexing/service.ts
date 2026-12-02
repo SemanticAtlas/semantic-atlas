@@ -48,6 +48,7 @@ import { passageResults } from './passage-results';
 import { bestPassage, closestPassages } from './passage-matching';
 import { CHUNK_SEPARATOR, rankHybrid } from './hybrid-ranking';
 import { IndexRate } from './rate';
+import { IndexHistory, type IndexRun } from './history';
 import { CLIPSTRAL_ID, CLIPSTRAL_SPEC, type IndexModelSpec } from './clipstral-model';
 import type { DesktopProvider } from './desktop-provider';
 import type { NoteHit, Passage } from './query-types';
@@ -71,6 +72,7 @@ export interface IndexState {
 
 const VAULT_KEY = 'semantic-atlas-vault-key';
 const CLIPSTRAL_KEY = 'semantic-atlas-clipstral';
+const HISTORY_KEY = 'semantic-atlas-index-history';
 const BATCH = 4;
 
 /** Obsidian's requestUrl with an HTTP Range header (requestUrl follows redirects). */
@@ -83,6 +85,7 @@ const requestUrlTransport: RangeTransport = async (url, range) => {
 export class IndexingService {
 	private state: IndexState = { phase: 'off', done: 0, total: 0, bytesDone: 0, bytesTotal: 0, message: '', indexedNotes: 0, ratePerSecond: null };
 	private readonly rate = new IndexRate();
+	private history: IndexHistory | null = null;
 	private readonly listeners = new Set<(s: IndexState) => void>();
 	private models: ModelStore | null = null;
 	private store: IndexStore | null = null;
@@ -132,6 +135,20 @@ export class IndexingService {
 
 	getState(): IndexState {
 		return { ...this.state };
+	}
+
+	indexHistory(): IndexRun[] { return this.getHistory().list(); }
+
+	private getHistory(): IndexHistory {
+		if (!this.history) {
+			let stored: unknown;
+			try { stored = this.app.loadLocalStorage(HISTORY_KEY); } catch { stored = null; }
+			this.history = new IndexHistory(stored, (runs) => {
+				try { this.app.saveLocalStorage(HISTORY_KEY, runs); }
+				catch (error) { this.log.warn('could not save indexing statistics', error); }
+			});
+		}
+		return this.history;
 	}
 
 	onChange(listener: (s: IndexState) => void): () => void {
@@ -272,6 +289,7 @@ export class IndexingService {
 	}
 
 	async stop(): Promise<void> {
+		this.history?.finish('interrupted');
 		this.generation++;
 		this.stopped = true;
 		this.performanceRestartPending = false;
@@ -316,11 +334,14 @@ export class IndexingService {
 	async clearAll(models: boolean): Promise<void> {
 		await this.stop();
 		await deleteAllData(this.vaultKey(), indexedDB, { models });
+		try { this.app.saveLocalStorage(HISTORY_KEY, null); this.history = null; }
+		catch (error) { this.log.warn('could not clear indexing statistics', error); }
 		if (models) this.app.saveLocalStorage(CLIPSTRAL_KEY, null);
 		this.set({ phase: 'off', done: 0, total: 0, message: '' });
 	}
 
 	private fail(error: unknown): void {
+		this.history?.finish('error');
 		const message = error instanceof Error ? error.message : String(error);
 		this.log.error('semantic index', error);
 		this.set({ phase: 'error', message });
@@ -628,6 +649,7 @@ export class IndexingService {
 		try {
 			while (this.pending.size > 0 && !this.paused && !this.stopped) {
 				this.set({ phase: 'indexing' });
+				const batchStartedAt = Date.now();
 				const batchStart = performance.now();
 				const batch = [...this.pending].slice(0, BATCH);
 				for (const id of batch) this.pending.delete(id);
@@ -663,12 +685,16 @@ export class IndexingService {
 					const source = byId.get(r.id);
 					if (source) this.textIndex.set(r.id, r.title, cleanMarkdown(source.content));
 				}
-				this.rate.record(records.length, performance.now() - batchStart);
+				const activeMs = performance.now() - batchStart;
+				this.rate.record(records.length, activeMs);
+				this.getHistory().record(this.spec.id, records.length, Math.max(0, inputs.length - records.length), activeMs, this.raw.size, batchStartedAt);
 				this.set({ done: this.state.done + batch.length, ratePerSecond: this.rate.perSecond() });
 			}
 			if (!this.stopped) {
-				this.set({ phase: this.paused && this.pending.size > 0 ? 'paused' : 'ready' });
-				if (this.state.phase === 'ready') this.scheduleShare();
+				const phase = this.paused && this.pending.size > 0 ? 'paused' : 'ready';
+				if (phase === 'ready') this.history?.finish('completed');
+				this.set({ phase });
+				if (phase === 'ready') this.scheduleShare();
 			}
 		} catch (error) {
 			if (!this.stopped) this.fail(error);

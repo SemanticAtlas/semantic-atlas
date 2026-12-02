@@ -269,12 +269,14 @@ describe('indexing progress and performance changes', () => {
 			listFiles: async () => Object.values(spec.assets).map((asset) => ({ sha256: asset.sha256 })),
 			getFile: async () => new Uint8Array([0]), close: vi.fn(),
 		});
+		const local = new Map<string, unknown>([['semantic-atlas-vault-key', 'vault']]);
 		const app = {
 			vault: {
 				configDir: '.obsidian', getMarkdownFiles: () => files, getFileByPath: (path: string) => files.find((file) => file.path === path) ?? null,
 				cachedRead: async (file: TFile) => `Public note ${file.path}`, adapter: { exists: async () => false },
 			},
-			metadataCache: { getFileCache: () => null }, workspace: { getActiveFile: () => null }, loadLocalStorage: () => 'vault',
+			metadataCache: { getFileCache: () => null }, workspace: { getActiveFile: () => null },
+			loadLocalStorage: (key: string) => local.get(key), saveLocalStorage: (key: string, value: unknown) => local.set(key, value),
 		} as unknown as App;
 		let release!: () => void;
 		const gate = new Promise<void>((resolve) => { release = resolve; });
@@ -291,6 +293,7 @@ describe('indexing progress and performance changes', () => {
 			await vi.waitFor(() => expect(mocks.embedNotes).toHaveBeenCalledTimes(2));
 			expect(records.size).toBe(4);
 			await first.stop();
+			expect(first.indexHistory()[0]).toMatchObject({ indexed: 4, failed: 0, indexedTotal: 4, status: 'interrupted' });
 			release();
 			await vi.waitFor(() => expect(first.getState().indexedNotes).toBe(4));
 			mocks.embedNotes.mockClear();
@@ -303,6 +306,7 @@ describe('indexing progress and performance changes', () => {
 			expect(inputs.map((input) => input.id)).toEqual(['4.md', '5.md']);
 			expect(seen).toContainEqual({ done: 4, total: 6 });
 			expect(records.size).toBe(6);
+			expect(second.indexHistory().map((run) => [run.indexed, run.indexedTotal, run.status])).toEqual([[2, 6, 'completed'], [4, 4, 'interrupted']]);
 			expect(store.clear).not.toHaveBeenCalled();
 		} finally {
 			release();

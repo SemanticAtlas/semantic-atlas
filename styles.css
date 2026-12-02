@@ -1208,6 +1208,10 @@
 	width: 100%;
 }
 
+.semantic-atlas-stats-scroll {
+	overflow-x: auto;
+}
+
 .semantic-atlas-stats-table td:last-child {
 	text-align: right;
 	font-variant-numeric: tabular-nums;

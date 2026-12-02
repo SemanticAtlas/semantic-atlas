@@ -93,6 +93,12 @@ In **Semantic search**, results update as you type. Choose **Notes** for hybrid 
 
 Run **Discover and rediscover notes**. Choose a random note from the vault, one of the ten nearest to the starting note, the older half by modification date, or a note from a smaller semantic cluster. Choose the starting note in the bridge controls; it defaults to the active note. The latter two semantic modes require an up-to-date index or analysis. Small clusters are not a measure of how often you visit a theme.
 
+### Indexing statistics
+
+Open **Vault statistics** from the Semantic Atlas menu or **View statistics** under indexing settings. The indexing section shows the loaded index and up to 30 recent runs, with the model, status, successfully stored notes, failures, active batch time, throughput and indexed total after each run. Batch time includes reading, embedding and storing, but excludes scanning and pauses; unchanged notes do not count as processed. A process stopped during a batch can only report work stored by the preceding completed batches. Runs started before this feature cannot be reconstructed.
+
+The history is kept locally for this vault and device, survives restarting Obsidian, and does not contain note contents or paths. It is not shared with other devices. Clearing all plugin data also removes the local history.
+
 **Today's rediscoveries** selects up to five notes from the older half by modification date, consistently for the same day and unchanged vault. Reading history is not tracked, and nothing appears or notifies you automatically. **Bridge between two notes** finds a shortest path by hop count in the undirected semantic-neighbour graph, not necessarily a meaningful explanation; disconnected notes have no path. **Review similar notes** lists the near-duplicate candidates from the analysis. Similarity is not proof: translations and related notes may appear, and nothing is merged or deleted.
 
 ### Question your vault
