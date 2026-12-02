@@ -1159,22 +1159,6 @@
 	outline-offset: 2px;
 }
 
-.semantic-atlas-space-widget {
-	display: block;
-	margin-bottom: var(--size-2-2);
-	font-size: var(--font-ui-smaller);
-}
-
-.semantic-atlas-space-widget select {
-	display: block;
-	width: 100%;
-}
-
-.semantic-atlas-space-widget small:not([hidden]) {
-	display: block;
-	color: var(--text-muted);
-}
-
 .semantic-atlas-space-directions {
 	display: grid;
 	grid-template-columns: repeat(2, 1fr);

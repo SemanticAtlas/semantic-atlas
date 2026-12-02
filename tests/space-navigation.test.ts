@@ -30,6 +30,7 @@ describe('3D widget adapter', () => {
 	});
 
 	it('restores valid widget choices and defaults invalid values to the cube', () => {
+		expect(readSpaceWidget('none')).toBe('none');
 		expect(readSpaceWidget('axes')).toBe('axes');
 		expect(readSpaceWidget('sphere')).toBe('sphere');
 		expect(readSpaceWidget('unknown')).toBe('cube');
@@ -66,41 +67,31 @@ describe('3D widget adapter', () => {
 		const host = Object.assign(new Element(), { ownerDocument: { defaultView: win } });
 		const view = { getViewState: () => state } as SpaceView;
 		const change = vi.fn();
-		const changeWidget = vi.fn();
 		const changeDisplay = vi.fn();
 		const navigation = new SpaceNavigation(host as unknown as HTMLElement, view, (key) => key, {
 			values: { grid: false, stars: false }, change,
 		}, {
 			values: { projection: 'perspective', lighting: 'exterior', appearance: 'auto', exposure: 1, shadows: true },
 			change: changeDisplay,
-		}, false, { value: 'cube', change: changeWidget });
+		}, false, 'cube');
 		const root = host.children[0]!;
-		const input = root.children[0]!.children[0]!;
-		const hint = root.children[0]!.children[1]!;
 		expect(root.hidden).toBe(false);
-		expect(hint.hidden).toBe(false);
 		expect(vi.mocked(OrbitGizmo)).not.toHaveBeenCalled();
-		input.value = 'axes';
-		input.handlers.get('change')!();
-		expect(changeWidget).toHaveBeenCalledWith('axes');
+		navigation.setWidgetVariant('axes');
 		expect(vi.mocked(OrbitGizmo)).not.toHaveBeenCalled();
 		navigation.setWidgetVisible(true);
-		expect(hint.hidden).toBe(true);
 		expect(vi.mocked(OrbitGizmo)).toHaveBeenCalledTimes(1);
 		expect(vi.mocked(OrbitGizmo)).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ variant: 'axes' }));
-		input.value = 'sphere';
-		input.handlers.get('change')!();
-		expect(changeWidget).toHaveBeenLastCalledWith('sphere');
+		navigation.setWidgetVariant('sphere');
 		expect(gizmoMocks.dispose).toHaveBeenCalledOnce();
 		expect(vi.mocked(OrbitGizmo)).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ variant: 'sphere' }));
 		navigation.setWidgetVisible(false);
-		expect(hint.hidden).toBe(false);
 		expect(gizmoMocks.dispose).toHaveBeenCalledTimes(2);
 		expect(win.cancelAnimationFrame).toHaveBeenCalledWith(1);
 		expect(root.hidden).toBe(false);
-		root.children[2]!.children[0]!.handlers.get('click')!();
+		root.children[1]!.children[0]!.handlers.get('click')!();
 		expect(change).toHaveBeenCalledWith('grid', true);
-		const shadows = root.children[3]!.children[4]!.children[0]!;
+		const shadows = root.children[2]!.children[4]!.children[0]!;
 		expect(shadows.checked).toBe(true);
 		shadows.checked = false;
 		shadows.handlers.get('change')!();
@@ -108,7 +99,6 @@ describe('3D widget adapter', () => {
 		navigation.setDisplay({ projection: 'perspective', lighting: 'exterior', appearance: 'auto', exposure: 1, shadows: true });
 		expect(shadows.checked).toBe(true);
 		navigation.setWidgetVariant('cube');
-		expect(input.value).toBe('cube');
 		navigation.setWidgetVisible(true);
 		expect(vi.mocked(OrbitGizmo)).toHaveBeenCalledTimes(3);
 		expect(vi.mocked(OrbitGizmo)).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ variant: 'cube' }));

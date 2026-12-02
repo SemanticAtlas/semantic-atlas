@@ -686,6 +686,7 @@ export const en = {
 	'space.axesHelp': 'Drag the widget to orbit, or click an axis marker, compass or curved arrows to turn the camera. Arrow keys rotate by 45 degrees; Home restores the initial view. Compass directions describe graph axes, not geography.',
 	'space.widget': 'Navigation widget',
 	'space.widgetHidden': 'Hidden in plugin settings.',
+	'space.widget.none': 'Off',
 	'space.widget.cube': 'Cube',
 	'space.widget.axes': 'Axes',
 	'space.widget.sphere': 'Sphere',

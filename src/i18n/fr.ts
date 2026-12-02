@@ -689,6 +689,7 @@ export const fr: Record<MessageKey, string> = {
 	'space.axesHelp': 'Glissez le widget pour orbiter, ou cliquez sur un axe, la boussole ou les flèches courbes pour tourner. Les flèches du clavier tournent de 45 degrés ; Début rétablit la vue initiale. La boussole indique les axes du graphe, pas une direction géographique.',
 	'space.widget': 'Widget de navigation',
 	'space.widgetHidden': 'Masqué dans les réglages de l’extension.',
+	'space.widget.none': 'Désactivé',
 	'space.widget.cube': 'Cube',
 	'space.widget.axes': 'Axes',
 	'space.widget.sphere': 'Sphère',

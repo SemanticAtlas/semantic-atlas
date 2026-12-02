@@ -112,6 +112,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Move the 3D navigation widget choice to the map toolbar and add a per-view off option.
 - Combine the landscape map and explorer in Landscape → Map, with 2D/3D, shared title filtering, axis colours, projections, physics and explorer controls. Existing explorer commands open the unified map.
 - Refresh desktop screenshots of the graph, landscape, question and statistics views using a synthetic vault.
 - Question the indexed vault without manually choosing notes: relevant sources are selected automatically and shown before generation, with manual selection still available.
@@ -314,8 +315,8 @@ Changing the layout moves the notes smoothly (instantly with reduced motion). Un
 **View: Space (3D)** shows the notes in three dimensions (t-SNE, UMAP or PaCMAP computed in 3D), with the same colours, sizes, links, cluster names (facing you, fainter when far), card, sub-maps and drift.
 
 - Drag to turn around, Shift-drag (or right-drag) to move, wheel to zoom.
-- Choose **Navigation widget** above the 3D controls: cube, axes or sphere. Each follows the camera and can be dragged to orbit. Click a cube face, edge or corner, or an axis marker on the axes and sphere, to look from that direction without changing the target or distance. Curved arrows turn by 45 degrees; the compass points N, E, S and W select the graph's axes (they are not geographic directions). The home button fits the graph and restores its initial orientation. Focus the widget and use the arrow keys or Home for the same actions. The chosen widget is saved with the explorer view.
-- The navigation widget is provided by [Orbit Gizmo](https://github.com/SemanticAtlas/orbit-gizmo), bundled with the plugin at a pinned revision. **Show 3D navigation widget** in plugin settings hides or shows it immediately in all open explorers; it is enabled by default.
+- Choose **Navigation widget** in the map toolbar: off, cube, axes or sphere. The choice is available in both 2D and 3D; the widget itself appears only in 3D. Each follows the camera and can be dragged to orbit. Click a cube face, edge or corner, or an axis marker on the axes and sphere, to look from that direction without changing the target or distance. Curved arrows turn by 45 degrees; the compass points N, E, S and W select the graph's axes (they are not geographic directions). The home button fits the graph and restores its initial orientation. Focus the widget and use the arrow keys or Home for the same actions. The choice, including off, is saved with the view.
+- The navigation widget is provided by [Orbit Gizmo](https://github.com/SemanticAtlas/orbit-gizmo), bundled with the plugin at a pinned revision. **Show 3D navigation widget** in plugin settings can hide it globally in all open views; it is enabled by default. When the global setting is off, the toolbar explains why the chosen widget is hidden.
 - The 3D controls can show an opaque ground grid extending to the horizon and stars, switch between perspective and orthographic projection, and adjust lighting, appearance and exposure. The ground hides notes and stars on its far side. These settings are kept with the explorer view.
 - Notes cast soft approximate shadows on the ground and on other notes, according to the lighting preset. Turn off **Cast shadows** under **3D display** if the extra rendering slows your device; links and labels do not cast shadows. New views use the plugin's performance preset for the initial shadow setting; saved views keep their own choice.
 - Use the graph's zoom and expand buttons for an immersive view. Escape or the restore button exits it; the drift button remains available while expanded.

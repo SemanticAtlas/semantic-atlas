@@ -27,7 +27,7 @@ import physicsWorkerCode from 'virtual:physics-worker';
 import type SemanticAtlasPlugin from '../main';
 import { installGraphKeyboard } from './graph-keyboard';
 import { zoomExplorer } from './explorer-navigation';
-import { SpaceNavigation, readSpaceWidget, type SpaceWidget } from './space-navigation';
+import { SPACE_WIDGETS, SpaceNavigation, readSpaceWidget, type SpaceWidget } from './space-navigation';
 import { IndexProgress } from './index-progress';
 import { performanceDefaults } from '../settings/performance';
 import { DEFAULT_SPACE_DISPLAY, readSpaceDisplay, type SpaceDisplay } from './space-display';
@@ -242,12 +242,15 @@ export class ExplorerController extends Component {
 		enhanced?.setDisplay?.(this.state.spaceDisplay);
 		this.spaceNavigation?.setEnvironment(this.state.spaceEnvironment);
 		this.spaceNavigation?.setDisplay(this.state.spaceDisplay);
-		this.spaceNavigation?.setWidgetVariant(this.state.spaceWidget);
+		this.update3dWidgetVisibility();
 		this.render(true);
 	}
 
 	update3dWidgetVisibility(): void {
-		this.spaceNavigation?.setWidgetVisible(this.plugin.settings.show3dWidget);
+		const choice = this.state.spaceWidget;
+		if (choice !== 'none') this.spaceNavigation?.setWidgetVariant(choice);
+		this.spaceNavigation?.setWidgetVisible(this.plugin.settings.show3dWidget && choice !== 'none');
+		this.renderToolbar(this.current() !== null);
 	}
 
 	/** Suspend animations when the containing tab is hidden. */
@@ -700,6 +703,14 @@ export class ExplorerController extends Component {
 			this.save();
 			this.switchMode();
 		});
+		select(this.t('space.widget'), this.state.spaceWidget, SPACE_WIDGETS, (o) => this.t(`space.widget.${o}`), (v) => {
+			this.state.spaceWidget = v;
+			this.update3dWidgetVisibility();
+			this.save();
+		});
+		if (!this.plugin.settings.show3dWidget && this.state.spaceWidget !== 'none') {
+			bar.createSpan({ cls: 'semantic-atlas-message', text: this.t('space.widgetHidden') });
+		}
 		select(this.t('explorer.layout'), this.state.layout, this.state.mode === '3d' ? LAYOUTS.filter((l) => l !== 'landscape') : LAYOUTS, (o) => this.t(`explorer.layout.${o}`), (v) => {
 			this.state.layout = v;
 			this.save();
@@ -972,10 +983,11 @@ export class ExplorerController extends Component {
 				} : undefined;
 				enhanced.setEnvironment?.(this.state.spaceEnvironment);
 				enhanced.setDisplay?.(this.state.spaceDisplay);
-				this.spaceNavigation = new SpaceNavigation(this.spaceHost, this.space, this.plugin.t, environment, display, this.plugin.settings.show3dWidget, {
-					value: this.state.spaceWidget,
-					change: (value) => { this.state.spaceWidget = value; this.save(); },
-				});
+				this.spaceNavigation = new SpaceNavigation(
+					this.spaceHost, this.space, this.plugin.t, environment, display,
+					this.plugin.settings.show3dWidget && this.state.spaceWidget !== 'none',
+					this.state.spaceWidget === 'none' ? 'cube' : this.state.spaceWidget,
+				);
 			}
 		}
 		const filtered = filterSpace(ids, (id) => this.label(id), this.state.filter, edges);
