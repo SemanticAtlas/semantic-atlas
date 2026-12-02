@@ -1,9 +1,15 @@
 import { Modal, Notice, TFile, parseLinktext, type App } from 'obsidian';
-import type SemanticAtlasPlugin from '../main';
+import type { Translate } from '../i18n';
 import { appendPropertyLink, propertyLinkPath } from '../explorer/property-link';
 
+interface SuggestedLinkServices {
+	t: Translate;
+	analysis: { judge(a: string, b: string, verdict: 'linked'): Promise<void> };
+	log: { error(...args: unknown[]): void };
+}
+
 export class SuggestedLinkModal extends Modal {
-	constructor(app: App, private readonly plugin: SemanticAtlasPlugin, private readonly a: string, private readonly b: string) { super(app); }
+	constructor(app: App, private readonly plugin: SuggestedLinkServices, private readonly a: string, private readonly b: string) { super(app); }
 
 	override onOpen(): void {
 		const t = this.plugin.t;

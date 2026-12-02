@@ -41,7 +41,7 @@ import { encodeColours } from '../explorer/encoding';
 import { selectionCanvas, selectionOutline } from '../explorer/export';
 import { CATEGORY_BY, NUMBER_BY, SIZE_BY, sizeValues, type ColourBy, type SizeBy, type VariableContext } from '../explorer/variables';
 import { walkNext } from '../discovery/algorithms';
-import { suggestedEdgeAt } from '../explorer/suggested-edge';
+import { EdgeInteraction } from '../explorer/edge-interaction';
 import { SuggestedLinkModal } from './suggested-link-modal';
 
 export const VIEW_TYPE_EXPLORER = 'semantic-atlas-explorer';
@@ -151,9 +151,7 @@ export class ExplorerLeafView extends ItemView {
 	private levels: { label: string; result: AnalysisResult }[] = [];
 	private crumbs: HTMLElement | null = null;
 	private ids: string[] = [];
-	private edgeNodes: { id: string; x: number; y: number }[] = [];
-	private edgeData: ExplorerEdge[] = [];
-	private edgeAnimationUntil = 0;
+	private edgeInteraction: EdgeInteraction | null = null;
 	private selected: string | null = null;
 	private readonly collection = new Set<string>();
 	private exporting = false;
@@ -328,29 +326,15 @@ export class ExplorerLeafView extends ItemView {
 			},
 		};
 		this.explorer = new ExplorerView(this.mapHost, this.explorerOptions);
-		let pointer: { x: number; y: number; id: number; selected: string | null } | null = null;
-		this.registerDomEvent(this.mapHost, 'pointerdown', (event: PointerEvent) => {
-			if (event.target !== this.mapHost?.querySelector('canvas') || event.button !== 0) return;
-			pointer = { x: event.clientX, y: event.clientY, id: event.pointerId, selected: this.selected };
-		}, true);
-		this.registerDomEvent(this.mapHost, 'pointerup', (event: PointerEvent) => {
-			const start = pointer;
-			pointer = null;
-			const explorer = this.explorer;
-			if (!start || !explorer || start.id !== event.pointerId || this.state.mode !== '2d' || !this.state.edges.includes('suggested') || performance.now() < this.edgeAnimationUntil || Math.hypot(event.clientX - start.x, event.clientY - start.y) >= 4) return;
-			const canvas = this.mapHost?.querySelector('canvas');
-			if (!canvas) return;
-			const rect = canvas.getBoundingClientRect();
-			const x = event.clientX - rect.left; const y = event.clientY - rect.top;
-			const point = explorer.worldAt(x, y);
-			const next = explorer.worldAt(x + 1, y);
-			const tolerance = Math.hypot(next.x - point.x, next.y - point.y) * (event.pointerType === 'touch' ? 10 : 6);
-			const edge = suggestedEdgeAt(point.x, point.y, tolerance, this.edgeNodes, this.edgeData.filter((e) => this.state.edges.includes(e.kind)), new Set(explorer.visibleIds()), Platform.isMobile ? 800 : 3000, start.selected);
-			if (!edge) return;
-			explorer.select(start.selected);
-			new SuggestedLinkModal(this.app, this.plugin, this.edgeNodes[edge.a]!.id, this.edgeNodes[edge.b]!.id).open();
+		this.edgeInteraction = new EdgeInteraction(this.mapHost, {
+			view: this.explorer,
+			maxEdges: Platform.isMobile ? 800 : 3000,
+			enabled: () => this.state.mode === '2d',
+			kinds: () => this.state.edges,
+			selected: () => this.selected,
+			open: (from, to) => new SuggestedLinkModal(this.app, this.plugin, from, to).open(),
 		});
-		this.registerDomEvent(this.mapHost, 'pointercancel', () => { pointer = null; });
+		this.register(this.edgeInteraction.mount());
 		this.registerDomEvent(contentEl.ownerDocument, 'keydown', (event) => {
 			if (event.key === 'Escape' && this.expanded) {
 				event.preventDefault();
@@ -784,8 +768,7 @@ export class ExplorerLeafView extends ItemView {
 		const ticket = ++this.ticket;
 		if (!result) {
 			this.ids = [];
-			this.edgeNodes = [];
-			this.edgeData = [];
+			this.edgeInteraction?.setData([], []);
 			explorer.setData({ nodes: [], edges: [], legend: { type: 'categories', entries: [] } });
 			return;
 		}
@@ -832,8 +815,7 @@ export class ExplorerLeafView extends ItemView {
 					const n = result.notes.get(id)!;
 					return { id, label: this.label(id), x: pos ? pos.x[i]! : n.x, y: pos ? pos.y[i]! : n.y, colour: colours[i]!, size: size[i]! };
 				});
-			this.edgeNodes = nodes.map(({ id, x, y }) => ({ id, x, y }));
-			this.edgeData = edges;
+			this.edgeInteraction?.setData(nodes, edges);
 			explorer.setData({
 				nodes,
 				edges,
@@ -1034,8 +1016,7 @@ export class ExplorerLeafView extends ItemView {
 		const x = pos ? pos.x : Float32Array.from(ids, (id) => result.notes.get(id)!.x);
 		const y = pos ? pos.y : Float32Array.from(ids, (id) => result.notes.get(id)!.y);
 		this.explorer.setPositions(x, y);
-		this.edgeNodes = ids.map((id, i) => ({ id, x: x[i]!, y: y[i]! }));
-		this.edgeAnimationUntil = performance.now() + 500;
+		this.edgeInteraction?.setPositions(ids, x, y, true);
 		this.explorer.fitAll();
 	}
 
@@ -1047,8 +1028,7 @@ export class ExplorerLeafView extends ItemView {
 		if (!options) return;
 		if (this.state.layout === 'physics') {
 			options.onNodeDrag = (i, x, y, phase, pin) => {
-				const node = this.edgeNodes[i];
-				if (node) { node.x = x; node.y = y; }
+				this.edgeInteraction?.moveNode(i, x, y);
 				if (!this.physics) return;
 				if (phase === 'end' && !pin) this.physics.unpin(i);
 				else this.physics.pin(i, x, y);
@@ -1074,7 +1054,7 @@ export class ExplorerLeafView extends ItemView {
 				}
 				if (this.state.mode !== '2d') return;
 				this.physicsPos = { x: frame.x, y: frame.y };
-				this.edgeNodes = this.ids.map((id, i) => ({ id, x: frame.x[i]!, y: frame.y[i]! }));
+				this.edgeInteraction?.setPositions(this.ids, frame.x, frame.y);
 				this.explorer?.setLivePositions(frame.x, frame.y);
 				if (this.fitOnFrame) {
 					this.fitOnFrame = false;

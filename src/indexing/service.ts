@@ -44,9 +44,13 @@ import { LanguageCentring, detectLanguage, type Lang } from '@semanticatlas/core
 import type { IndexSettings } from '../settings/schema';
 import { isExcluded, planWork, settingsHash } from './plan';
 import { passageResults } from './passage-results';
+import { bestPassage, closestPassages } from './passage-matching';
+import { CHUNK_SEPARATOR, rankHybrid } from './hybrid-ranking';
 import { IndexRate } from './rate';
 import { CLIPSTRAL_ID, CLIPSTRAL_SPEC, type IndexModelSpec } from './clipstral-model';
 import type { DesktopProvider } from './desktop-provider';
+import type { NoteHit, Passage } from './query-types';
+export type { NoteHit, Passage } from './query-types';
 
 export type IndexPhase = 'off' | 'no-model' | 'downloading' | 'loading' | 'scanning' | 'indexing' | 'ready' | 'paused' | 'error' | 'snapshot';
 
@@ -64,23 +68,9 @@ export interface IndexState {
 	ratePerSecond: number | null;
 }
 
-export interface Passage {
-	text: string;
-	start: number;
-	end: number;
-	headings: string[];
-}
-
-export interface NoteHit {
-	id: string;
-	score: number;
-	passage: Passage | null;
-}
-
 const VAULT_KEY = 'semantic-atlas-vault-key';
 const CLIPSTRAL_KEY = 'semantic-atlas-clipstral';
 const BATCH = 4;
-const CHUNK_SEP = '\u0000';
 
 /** Obsidian's requestUrl with an HTTP Range header (requestUrl follows redirects). */
 const requestUrlTransport: RangeTransport = async (url, range) => {
@@ -531,7 +521,7 @@ export class IndexingService {
 			this.noteIndex.set(id, this.centre(v, lang));
 			const cs = (this.chunks.get(id) ?? []).map((c) => this.centre(c.vector, lang));
 			cs.forEach((c, i) => {
-				this.chunkIndex.set(`${id}${CHUNK_SEP}${i}`, c);
+				this.chunkIndex.set(`${id}${CHUNK_SEPARATOR}${i}`, c);
 			});
 			this.centredChunks.set(id, cs);
 		}
@@ -688,23 +678,6 @@ export class IndexingService {
 
 	// ---- queries ----------------------------------------------------------------------------
 
-	private bestPassage(id: string, query: Float32Array): Passage | null {
-		const chunks = this.chunks.get(id) ?? [];
-		const vectors = this.centredChunks.get(id) ?? [];
-		let best = -1;
-		let bestScore = -Infinity;
-		chunks.forEach((c, k) => {
-			const v = vectors[k] ?? c.vector;
-			let s = 0;
-			for (let i = 0; i < query.length; i++) s += query[i]! * v[i]!;
-			if (s > bestScore) {
-				bestScore = s;
-				best = k;
-			}
-		});
-		const b = chunks[best];
-		return b ? { text: '', start: b.start, end: b.end, headings: b.headings } : null;
-	}
 
 	/** Notes closest to `id` by meaning. */
 	related(id: string, k: number): NoteHit[] {
@@ -717,7 +690,7 @@ export class IndexingService {
 	/** Notes closest to a query vector, excluding its originating note when specified. */
 	relatedFromVector(vector: Float32Array, exclude: string | null, k: number): NoteHit[] {
 		this.ensureCentred();
-		return this.noteIndex.search(vector, k, (other) => other !== exclude).map((h) => ({ ...h, passage: this.bestPassage(h.id, vector) }));
+		return this.noteIndex.search(vector, k, (other) => other !== exclude).map((h) => ({ ...h, passage: bestPassage(h.id, vector, this.chunks, this.centredChunks) }));
 	}
 
 	/** Similarity and matching passage for an explicitly selected pair of indexed notes. */
@@ -725,7 +698,7 @@ export class IndexingService {
 		const score = this.similarity(id, target);
 		if (score === null) return null;
 		const sourceVector = this.noteIndex.get(id);
-		return sourceVector ? { id: target, score, passage: this.bestPassage(target, sourceVector) } : null;
+		return sourceVector ? { id: target, score, passage: bestPassage(target, sourceVector, this.chunks, this.centredChunks) } : null;
 	}
 
 	/** Similarity between two indexed notes without loading their passage matches. */
@@ -743,23 +716,7 @@ export class IndexingService {
 	/** The two most similar passages of two notes, and their similarity. */
 	closestPassages(a: string, b: string): { a: Passage; b: Passage; similarity: number } | null {
 		this.ensureCentred();
-		const ca = this.chunks.get(a) ?? [];
-		const cb = this.chunks.get(b) ?? [];
-		const va = this.centredChunks.get(a) ?? [];
-		const vb = this.centredChunks.get(b) ?? [];
-		let best: { a: ChunkRecord; b: ChunkRecord; similarity: number } | null = null;
-		for (let i = 0; i < ca.length; i++) {
-			for (let j = 0; j < cb.length; j++) {
-				const u = va[i] ?? ca[i]!.vector;
-				const w = vb[j] ?? cb[j]!.vector;
-				let s = 0;
-				for (let d = 0; d < u.length; d++) s += u[d]! * w[d]!;
-				if (!best || s > best.similarity) best = { a: ca[i]!, b: cb[j]!, similarity: s };
-			}
-		}
-		if (!best) return null;
-		const passage = (c: ChunkRecord): Passage => ({ text: '', start: c.start, end: c.end, headings: c.headings });
-		return { a: passage(best.a), b: passage(best.b), similarity: best.similarity };
+		return closestPassages(a, b, this.chunks, this.centredChunks);
 	}
 
 	/** Changes whenever the set of note vectors changes. */
@@ -806,17 +763,11 @@ export class IndexingService {
 		const q = this.centre(await this.client.embedQuery(embeddingQuery), detectLanguage(embeddingQuery));
 		this.ensureCentred();
 		const candidates = Math.max(50, k);
-		const byNote = new Map<string, number>();
-		for (const h of this.chunkIndex.search(q, candidates * 4)) {
-			const id = h.id.split(CHUNK_SEP)[0]!;
-			if (!byNote.has(id)) byNote.set(id, h.score);
-		}
-		for (const h of this.noteIndex.search(q, candidates)) if (!byNote.has(h.id)) byNote.set(h.id, h.score);
-		const semantic = [...byNote.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id).slice(0, candidates);
-		const words = this.textIndex.search(query, candidates).map((h) => h.id);
-		return reciprocalRankFusion([semantic, words])
-			.slice(0, k)
-			.map((h) => ({ id: h.id, score: h.score, passage: this.bestPassage(h.id, q) }));
+		const chunkHits = this.chunkIndex.search(q, candidates * 4);
+		const noteHits = this.noteIndex.search(q, candidates);
+		const words = this.textIndex.search(query, candidates).map((hit) => hit.id);
+		return rankHybrid(chunkHits, noteHits, words, candidates, k)
+			.map((hit) => ({ id: hit.id, score: hit.score, passage: bestPassage(hit.id, q, this.chunks, this.centredChunks) }));
 	}
 
 	/**

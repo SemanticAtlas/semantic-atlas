@@ -1,6 +1,6 @@
 import { Modal, TFile, type App } from 'obsidian';
 import type { AnalysisResult } from '@semanticatlas/core';
-import type SemanticAtlasPlugin from '../main';
+import type { Translate } from '../i18n';
 import type { LandscapeGroups, LandscapeColour } from '../analysis/landscape-groups';
 import type { TimeDetails } from '../analysis/time-details';
 
@@ -15,10 +15,10 @@ export interface TimeDetailContext {
 
 /** Read-only explanation of a group, period, or their intersection. */
 export class TimeDetailModal extends Modal {
-	constructor(app: App, private readonly plugin: SemanticAtlasPlugin, private readonly context: TimeDetailContext) { super(app); }
+	constructor(app: App, private readonly t: Translate, private readonly context: TimeDetailContext) { super(app); }
 
 	override onOpen(): void {
-		const t = this.plugin.t;
+		const t = this.t;
 		const { groups, mode, result, details, group, period: selectedPeriod } = this.context;
 		const name = groups.groups.find((item) => item.id === group)?.name;
 		const period = selectedPeriod === null ? t('time.undated') : selectedPeriod;

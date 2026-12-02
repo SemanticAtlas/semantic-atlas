@@ -8,7 +8,7 @@ import { namingPrompt, pairKey, parseNaming, scoreAxes, tokenize, type NamingPro
 import { AnalysisClient, type AnalysisResult, type Axis, type ProjectionMethod, type ProjectionResult, type StructureReport } from '@semanticatlas/core';
 import engineWasm from '@semanticatlas/engine/engine.wasm';
 import analysisWorkerCode from 'virtual:analysis-worker';
-import type { IndexingService } from '../indexing/service';
+import type { AnalysisIndex } from './ports';
 import type { Logger } from '../log';
 import type { AnalysisSettings, DateSource, IndexSettings, Judgement, LlmSettings, ManualName, Verdict } from '../settings/schema';
 import { answerText, llmRequest } from '../llm/client';
@@ -33,7 +33,7 @@ export interface AnalysisState {
 
 export interface AnalysisDeps {
 	app: App;
-	index: IndexingService;
+	index: AnalysisIndex;
 	settings: () => AnalysisSettings;
 	indexSettings: () => IndexSettings;
 	/** Saves the names given by hand (settings). */

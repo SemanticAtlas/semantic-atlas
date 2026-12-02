@@ -462,7 +462,7 @@ export class LandscapeView extends ItemView {
 		if (table.periods.length === 0) body.createEl('p', { text: this.t('time.noDates') });
 		const details = new TimeDetails(groups, dates, this.state.period, allowed);
 		renderTimeTable(body, table, this.plugin.t, (group, period) => {
-			new TimeDetailModal(this.app, this.plugin, { result, groups, mode: this.state.colour, details, group, period }).open();
+			new TimeDetailModal(this.app, this.plugin.t, { result, groups, mode: this.state.colour, details, group, period }).open();
 		});
 	}
 

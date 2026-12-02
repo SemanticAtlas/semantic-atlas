@@ -218,16 +218,26 @@ This page describes the code as it is. The target architecture is in [SPEC.md, s
 | `src/adapter/note-input.ts` | Note content + metadata cache to the core's `NoteInput` (offsets without front matter, sections, link spans, dates) | no |
 | `src/indexing/snapshot.ts` | Snapshot of the index shared with phones and tablets (int8 vectors, JSON shards, manifest) | no |
 | `src/indexing/plan.ts` | Exclusions, order of work, settings hash | no |
+| `src/indexing/passage-matching.ts`, `hybrid-ranking.ts` | Passage matching and hybrid result ranking | no |
 | `src/indexing/service.ts` | Semantic index: model download (requestUrl with Range), embedding worker, incremental indexing, search, related notes | yes |
 | `src/views/related.ts`, `search-modal.ts`, `model-modal.ts` | Related notes view, search, model and clear-data dialogs | yes |
 | `src/analysis/snapshot.ts`, `quality.ts`, `tables.ts`, `docs.ts` | Snapshot of an analysis and names given by hand, quality report, tables over time and against axes, text used for names | no |
 | `src/analysis/service.ts` | Runs the analysis in its worker after indexing, keeps the result and snapshot, renames clusters, embeds the axes | yes |
+| `src/analysis/ports.ts` | Small index contract used by the analysis | no |
+| `src/analysis/time-details.ts`, `src/views/time-table.ts`, `src/views/time-detail-modal.ts` | Timeline selection, table rendering and detail dialog | model: no; views: yes |
 | `src/views/landscape.ts` | Landscape view: map, clusters, over time, structure, axes, quality panel | yes |
 | `src/llm/client.ts` | Requests to the optional language model (OpenAI-compatible or Ollama) and reading of the answer | no |
 | `src/views/llm-modal.ts` | Consent and proposals of the language model's cluster names | yes |
 | `src/explorer/submap.ts` | Notes of a sub-map (cluster, folder, tag, notes shown, drift path; 20 to 2,000) | no |
 | `src/explorer/variables.ts` | Values of "Colour by" and "Size by" for each note, shared words of two notes | no |
+| `src/explorer/edge-interaction.ts` | Pointer interaction for suggested edges, with an explicit host callback | no Obsidian API |
 | `src/views/explorer.ts` | Explorer view: map, card, suggested links and their actions, drift | yes |
+
+## Design and change boundaries
+
+Apply SOLID and Clean Code as design constraints, not as a claim that existing code is automatically compliant. Keep one reason to change per component, give dependencies the smallest useful interface, and keep calculations independent of Obsidian where possible. Inject platform effects at the boundary; use descriptive names, explicit error handling, and tests for observable behaviour. Introduce abstractions where they separate real responsibilities, not solely to add indirection.
+
+The current `ExplorerLeafView`, `IndexingService`, and `SemanticAtlasPlugin` still coordinate several responsibilities and are candidates for further extraction. Their size is a signal for review rather than a metric proving a violation. Preserve lifecycle, cancellation, local privacy and persisted data during any refactoring, and verify behaviour with focused tests and an Obsidian integration check when interaction changes.
 
 The embedding, analysis and physics workers from `@semanticatlas/core` are bundled on their own by esbuild, inlined in `main.js` as text and started from blob URLs. The analysis worker receives a copy of the engine's `engine.wasm`. The engine's `embed.wasm` is embedded (esbuild `binary` loader) and handed to the worker; the multithreaded embedding module is embedded gzipped. The model files come from IndexedDB.
 
