@@ -390,6 +390,8 @@ export const fr: Record<MessageKey, string> = {
 	"time.detail.groupLabel": "Explorer le groupe {group}",
 	"time.detail.periodLabel": "Explorer les notes de {period}",
 	"time.detail.cellLabel": "{count} notes dans {group}, {period}",
+	"axes.configure": "Configurer les axes d’intérêt",
+	"axes.openSettingsFallback": "Ouvrez les réglages à cet emplacement : {path}.",
 	"axes.none": "Aucun axe d'intérêt pour l'instant. Déclarez vos axes dans les réglages : un nom et quelques mots décrivant chaque intérêt.",
 	"axes.caption": "Proximité de chaque groupe à chaque axe (centile moyen de ses notes)",
 	"axes.cluster": "Groupe",

@@ -18,6 +18,7 @@ const lines = (text: string): string[] =>
 
 export class SemanticAtlasSettingTab extends PluginSettingTab {
 	private unsubscribeIndex: (() => void) | null = null;
+	private axesChanged = false;
 	constructor(
 		app: App,
 		private readonly plugin: SemanticAtlasPlugin,
@@ -71,7 +72,23 @@ export class SemanticAtlasSettingTab extends PluginSettingTab {
 	override hide(): void {
 		this.unsubscribeIndex?.();
 		this.unsubscribeIndex = null;
+		if (this.axesChanged) {
+			this.axesChanged = false;
+			this.plugin.refreshInterestAxisViews();
+		}
 		super.hide();
+	}
+
+	/** Focus the interest-axis section once Obsidian has mounted the settings tab. */
+	async focusInterestAxes(): Promise<boolean> {
+		const win = this.containerEl.ownerDocument.defaultView;
+		if (!win) return false;
+		await new Promise<void>((resolve) => win.requestAnimationFrame(() => resolve()));
+		const anchor = this.containerEl.querySelector<HTMLElement>('.semantic-atlas-axis-settings-anchor');
+		if (!anchor?.isConnected || anchor.getClientRects().length === 0) return false;
+		anchor.scrollIntoView({ block: 'center' });
+		anchor.focus({ preventScroll: true });
+		return anchor.ownerDocument.activeElement === anchor;
 	}
 
 	private displayRibbon(el: HTMLElement): void {
@@ -253,9 +270,10 @@ export class SemanticAtlasSettingTab extends PluginSettingTab {
 				});
 		}
 
-		new Setting(el).setName(t('settings.axes.name')).setDesc(t('settings.axes.desc'));
+		const axesSetting = new Setting(el).setName(t('settings.axes.name')).setDesc(t('settings.axes.desc')).setClass('semantic-atlas-axis-settings-anchor');
+		axesSetting.settingEl.tabIndex = -1;
 		const axes = plugin.settings.analysis.axes;
-		const saveAxes = (next: Axis[]): Promise<void> => update({ axes: next }, false);
+		const saveAxes = (next: Axis[]): Promise<void> => { this.axesChanged = true; return update({ axes: next }, false); };
 		axes.forEach((axis, i) => {
 			const row = new Setting(el).setClass('semantic-atlas-axis-setting');
 			row.addText((text) => {

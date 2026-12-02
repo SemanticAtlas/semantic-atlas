@@ -5,6 +5,7 @@ import { createTranslator, pickLocale, type Translate } from './i18n';
 import { createLogger, type Logger } from './log';
 import { DEFAULT_SETTINGS, RIBBON_ACTIONS, migrateSettings, type RibbonAction, type SemanticAtlasSettings } from './settings/schema';
 import { SemanticAtlasSettingTab } from './settings/tab';
+import { openPluginSettings } from './settings/navigation';
 import { IndexingService, type IndexState } from './indexing/service';
 import { indexingConfiguration } from './indexing/plan';
 import { AnalysisService } from './analysis/service';
@@ -37,6 +38,7 @@ export default class SemanticAtlasPlugin extends Plugin {
 	t: Translate = createTranslator('en');
 	log: Logger = createLogger(() => this.settings.debug);
 	private atlasPromise: Promise<Atlas> | null = null;
+	private settingsTab!: SemanticAtlasSettingTab;
 	index!: IndexingService;
 	analysis!: AnalysisService;
 	private statusProgress: IndexProgress | null = null;
@@ -51,7 +53,8 @@ export default class SemanticAtlasPlugin extends Plugin {
 	override async onload(): Promise<void> {
 		this.t = createTranslator(pickLocale(getLanguage()));
 		await this.loadSettings();
-		this.addSettingTab(new SemanticAtlasSettingTab(this.app, this));
+		this.settingsTab = new SemanticAtlasSettingTab(this.app, this);
+		this.addSettingTab(this.settingsTab);
 		this.registerView(VIEW_TYPE_RELATIONS, (leaf) => new RelationsLeafView(leaf, this));
 		this.addCommand({
 			id: 'open-link-graph',
@@ -445,6 +448,17 @@ export default class SemanticAtlasPlugin extends Plugin {
 		await workspace.revealLeaf(leaf);
 	}
 
+	refreshInterestAxisViews(): void {
+		for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_LANDSCAPE)) {
+			if (leaf.view instanceof LandscapeView) leaf.view.refreshInterestAxes();
+		}
+	}
+
+	async openInterestAxisSettings(): Promise<void> {
+		const opened = await openPluginSettings(this.app, this.manifest.id, () => this.settingsTab.focusInterestAxes());
+		if (!opened) new Notice(this.t('axes.openSettingsFallback', { path: `Semantic Atlas → ${this.t('settings.analysisHeading')} → ${this.t('settings.axes.name')}` }));
+	}
+
 	async openStatistics(): Promise<void> {
 		const { workspace } = this.app;
 		const leaf = workspace.getLeavesOfType(VIEW_TYPE_STATISTICS)[0] ?? workspace.getLeaf('tab');
@@ -709,6 +723,7 @@ export default class SemanticAtlasPlugin extends Plugin {
 	override async onExternalSettingsChange(): Promise<void> {
 		const previousConfiguration = indexingConfiguration(this.settings.index);
 		const previousCentring = this.settings.index.centring;
+		const previousAxes = JSON.stringify(this.settings.analysis.axes);
 		const device = { mobile: Platform.isMobile, cores: navigator.hardwareConcurrency, sharedMemory: typeof SharedArrayBuffer !== 'undefined' };
 		const previousThreads = performanceDefaults(this.settings.index.performance, this.settings.index.threads, device).threads;
 		await this.loadSettings();
@@ -718,6 +733,7 @@ export default class SemanticAtlasPlugin extends Plugin {
 			this.analysis.reset();
 			this.index.centringChanged();
 		}
+		if (previousAxes !== JSON.stringify(this.settings.analysis.axes)) this.refreshInterestAxisViews();
 		this.updateRibbonVisibility();
 		this.update3dWidgetVisibility();
 		this.refreshRelatedViews();

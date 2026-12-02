@@ -47,7 +47,7 @@ describe('focus matrix without interest axes', () => {
 	});
 	it('keeps clusters visible when axes cannot be calculated on this device', () => {
 		const root = new Element(), matrix = buildFocusMatrix(result, new Map(), []);
-		renderFocusMatrix(root as unknown as HTMLElement, matrix, result, createTranslator('en'), () => {}, 'The model is unavailable.');
+		renderFocusMatrix(root as unknown as HTMLElement, matrix, result, createTranslator('en'), () => {}, { emptyMessage: 'The model is unavailable.' });
 		expect(root.all().some((el) => el.text === 'The model is unavailable.')).toBe(true);
 		expect(root.all().some((el) => el.text === 'Plants')).toBe(true);
 	});
@@ -66,6 +66,15 @@ describe('focus matrix without interest axes', () => {
 		const detail = open.mock.calls[0]![0];
 		expect(detail.title).toBe('Plants · Green');
 		expect(detail.notes.map((note) => note.id)).toContain('a.md');
+	});
+
+	it('offers a direct settings action when no interest axis is configured', () => {
+		const root = new Element(), configure = vi.fn();
+		renderFocusMatrix(root as unknown as HTMLElement, buildFocusMatrix(result, new Map(), []), result, createTranslator('en'), () => {}, { configure });
+		const button = root.all().find((el) => el.text === 'Configure interest axes');
+		expect(button).toBeDefined();
+		button!.listeners.get('click')?.();
+		expect(configure).toHaveBeenCalledOnce();
 	});
 
 });

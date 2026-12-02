@@ -3,10 +3,13 @@ import type { Translate } from '../i18n';
 import { focusHeatScale, type FocusCell, type FocusMatrix } from '../analysis/focus-matrix';
 import type { FocusDetail } from './focus-detail-modal';
 
+interface FocusMatrixOptions { emptyMessage?: string; configure?: () => void }
+
 /** Renders the matrix; the host owns detail navigation and note access. */
-export function renderFocusMatrix(body: HTMLElement, matrix: FocusMatrix, result: AnalysisResult, t: Translate, open: (detail: FocusDetail) => void, emptyMessage?: string): void {
+export function renderFocusMatrix(body: HTMLElement, matrix: FocusMatrix, result: AnalysisResult, t: Translate, open: (detail: FocusDetail) => void, options: FocusMatrixOptions = {}): void {
 	body.createEl('h3', { text: t('focus.title') });
-	body.createEl('p', { cls: 'semantic-atlas-message', text: matrix.columns.length ? t('focus.help') : emptyMessage ?? t('axes.none') });
+	body.createEl('p', { cls: 'semantic-atlas-message', text: matrix.columns.length ? t('focus.help') : options.emptyMessage ?? t('axes.none') });
+	if (!matrix.columns.length && options.configure) renderAxesSettingsAction(body, t, options.configure);
 	const scale = focusHeatScale(matrix.rows.flatMap((row) => row.cells.map((cell) => cell.mean)));
 	if (scale) body.createEl('p', { cls: 'semantic-atlas-message', text: t('focus.scale', { min: scale.min.toFixed(2), max: scale.max.toFixed(2) }) });
 	const wrap = body.createDiv({ cls: 'semantic-atlas-table-wrap' });
@@ -57,4 +60,9 @@ export function renderFocusMatrix(body: HTMLElement, matrix: FocusMatrix, result
 		footer.createEl('th', { text: t('focus.overallMean'), attr: { scope: 'row', colspan: '2' } });
 		for (const column of matrix.columns) valueCell(footer, column, column.id);
 	}
+}
+
+/** Offer the same navigation in Structure and the Axes tab. */
+export function renderAxesSettingsAction(body: HTMLElement, t: Translate, configure: () => void): void {
+	body.createEl('button', { type: 'button', text: t('axes.configure') }).addEventListener('click', configure);
 }

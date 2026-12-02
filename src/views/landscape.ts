@@ -17,7 +17,7 @@ import { renderTimeTable } from './time-table';
 import { renderTimeChart } from './time-chart';
 import { renderMeter } from './visual-meter';
 import { buildFocusMatrix } from '../analysis/focus-matrix';
-import { renderFocusMatrix } from './focus-matrix-view';
+import { renderAxesSettingsAction, renderFocusMatrix } from './focus-matrix-view';
 import { FocusDetailModal } from './focus-detail-modal';
 import { inDateRange, landscapeGroups, landscapeGrowth, titleMatches, type LandscapeColour } from '../analysis/landscape-groups';
 import type { DateSource } from '../settings/schema';
@@ -315,6 +315,9 @@ export class LandscapeView extends ItemView {
 		else void this.renderStructure(body, result);
 	}
 
+	/** Refresh axis-dependent views after their settings change. */
+	refreshInterestAxes(): void { this.render(true); }
+
 	openMap(): void { this.selectTab('map'); }
 
 	showSuggestions(): void {
@@ -575,13 +578,13 @@ export class LandscapeView extends ItemView {
 	}
 
 	private async renderStructureFocus(body: HTMLElement, result: AnalysisResult, ticket: number): Promise<void> {
-		const showGroups = (message: string): void => {
+		const showGroups = (message: string, configure = false): void => {
 			body.empty();
 			const matrix = buildFocusMatrix(result, new Map(), []);
-			renderFocusMatrix(body, matrix, result, this.plugin.t, (detail) => new FocusDetailModal(this.app, this.plugin.t, detail).open(), message);
+			renderFocusMatrix(body, matrix, result, this.plugin.t, (detail) => new FocusDetailModal(this.app, this.plugin.t, detail).open(), { emptyMessage: message, ...(configure ? { configure: () => void this.plugin.openInterestAxisSettings() } : {}) });
 		};
 		if (this.plugin.settings.analysis.axes.length === 0) {
-			showGroups(this.t('axes.none'));
+			showGroups(this.t('axes.none'), true);
 			return;
 		}
 		if (this.plugin.index.isReadOnly()) {
@@ -592,7 +595,7 @@ export class LandscapeView extends ItemView {
 		try {
 			const axes = await this.plugin.analysis.axes();
 			if (ticket !== this.ticket || this.state.tab !== 'structure') return;
-			if (!axes.length) { showGroups(this.t('axes.none')); return; }
+			if (!axes.length) { showGroups(this.t('axes.none'), true); return; }
 			const matrix = buildFocusMatrix(result, this.plugin.analysis.vectors(), axes);
 			body.empty();
 			renderFocusMatrix(body, matrix, result, this.plugin.t, (detail) => new FocusDetailModal(this.app, this.plugin.t, detail).open());
@@ -604,6 +607,7 @@ export class LandscapeView extends ItemView {
 	private async renderAxes(body: HTMLElement, result: AnalysisResult): Promise<void> {
 		if (this.plugin.settings.analysis.axes.length === 0) {
 			body.createEl('p', { text: this.t('axes.none') });
+			renderAxesSettingsAction(body, this.plugin.t, () => void this.plugin.openInterestAxisSettings());
 			return;
 		}
 		if (this.plugin.index.isReadOnly()) {

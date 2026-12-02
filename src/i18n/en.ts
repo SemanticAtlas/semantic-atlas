@@ -387,6 +387,8 @@ export const en = {
 	"time.detail.groupLabel": "Explore group {group}",
 	"time.detail.periodLabel": "Explore notes in {period}",
 	"time.detail.cellLabel": "{count} notes in {group}, {period}",
+	"axes.configure": "Configure interest axes",
+	"axes.openSettingsFallback": "Open the settings at {path}.",
 	"axes.none": "No interest axis yet. Declare your axes in the settings: a name and a few words describing each interest.",
 	"axes.caption": "Closeness of each cluster to each axis (mean centile of its notes)",
 	"axes.cluster": "Cluster",
