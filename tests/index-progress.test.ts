@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createTranslator } from '../src/i18n';
 import type { IndexState } from '../src/indexing/service';
-import { IndexProgress } from '../src/views/index-progress';
+import { IndexProgress, formatIndexRate } from '../src/views/index-progress';
 
 class Element {
 	hidden = false;
@@ -20,7 +20,18 @@ class Element {
 }
 
 describe('index progress', () => {
-	const state: IndexState = { phase: 'off', done: 0, total: 0, bytesDone: 0, bytesTotal: 0, message: '', indexedNotes: 0 };
+	const state: IndexState = { phase: 'off', done: 0, total: 0, bytesDone: 0, bytesTotal: 0, message: '', indexedNotes: 0, ratePerSecond: null };
+
+	it('chooses a meaningful rate unit without displaying an unavailable rate', () => {
+		const t = createTranslator('fr');
+		expect(formatIndexRate(null, t)).toBe('');
+		expect(formatIndexRate(0, t)).toBe('');
+		expect(formatIndexRate(2, t)).toContain('2');
+		expect(formatIndexRate(2, t)).toContain('/s');
+		expect(formatIndexRate(0.5, t)).toContain('30');
+		expect(formatIndexRate(0.5, t)).toContain('/min');
+		expect(formatIndexRate(1 / 3600, t)).toContain('/h');
+	});
 
 	it('shows live, accessible progress and clears stale error and activity states', () => {
 		const root = new Element();
@@ -35,6 +46,9 @@ describe('index progress', () => {
 		expect(bar.hidden).toBe(false);
 		expect([bar.value, bar.max]).toEqual([3, 10]);
 		expect(bar.attributes.get('aria-label')).toContain('3/10');
+		progress.update({ ...state, phase: 'indexing', done: 3, total: 10, ratePerSecond: 0.5 });
+		expect(text.textContent).toContain('30');
+		expect(bar.attributes.get('aria-label')).toContain('/min');
 		progress.update({ ...state, phase: 'paused', done: 3, total: 10 });
 		expect(spinner.hidden).toBe(true);
 		expect(text.textContent).toContain('pause');

@@ -21,7 +21,7 @@ export default defineConfig(
 			globals: { ...globals.browser },
 			parserOptions: {
 				projectService: {
-					allowDefaultProject: ['eslint.config.mts', 'manifest.json'],
+					allowDefaultProject: ['eslint.config.mts', 'manifest.json', 'tests/fixtures/*.mjs'],
 				},
 				tsconfigRootDir: decodeURIComponent(new URL('.', import.meta.url).pathname),
 				extraFileExtensions: ['.json'],
@@ -29,6 +29,10 @@ export default defineConfig(
 		},
 	},
 	...obsidianmd.configs.recommendedWithLocalesEn,
+	{
+		files: ['tests/fixtures/*.mjs'],
+		languageOptions: { globals: { ...globals.node } },
+	},
 	{
 		files: ['src/**/*.ts'],
 		rules: {

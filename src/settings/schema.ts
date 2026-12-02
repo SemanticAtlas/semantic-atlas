@@ -10,6 +10,7 @@ import { DEFAULT_MODEL, MODELS } from '@semanticatlas/core';
 import { readRelatedPreferences, type RelatedPreference } from '../indexing/related-preferences';
 import { DEFAULT_GRAPH_KEYS, readGraphKeys, type GraphKeys } from '../views/graph-keyboard';
 import { readPerformancePreset, type PerformancePreset } from './performance';
+import { CLIPSTRAL_ID } from '../indexing/clipstral-model';
 
 export const SETTINGS_VERSION = 10;
 
@@ -229,7 +230,7 @@ const normalizeIndex = (raw: unknown): IndexSettings => {
 		dateProperty: str(r.dateProperty, d.dateProperty),
 		threads: num(r.threads, d.threads, 0, 16),
 		performance: readPerformancePreset(r.performance),
-		model: typeof r.model === 'string' && r.model in MODELS ? r.model : d.model,
+		model: typeof r.model === 'string' && (r.model in MODELS || r.model === CLIPSTRAL_ID) ? r.model : d.model,
 		share: bool(r.share, d.share),
 		shareFolder: str(r.shareFolder, d.shareFolder).replace(/^\/+|\/+$/g, '') || d.shareFolder,
 	};

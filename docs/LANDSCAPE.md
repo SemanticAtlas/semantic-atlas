@@ -8,9 +8,9 @@ Run **Open the landscape**. The analysis runs by itself in the background a few 
 
 | Tab | What it shows |
 |---|---|
-| **Map** | Every note as a point, coloured by cluster; close points have close meanings. The cluster names sit at their centres. Click a note to open it; select a cluster in the legend to show it alone; filter by title words. Zoom with the wheel or pinch, move by dragging; the arrow keys move between notes and Enter opens one. The list under the map gives the same content to the keyboard and screen readers. Positions start from the previous ones, so the map changes little when a few notes change. |
+| **Map** | Every note as a point; close points have close meanings. Colour by cluster, nearest interest axis, or relevance centile band. Click a note to open it; select a group in the legend to show it alone; filter by title words. Zoom with the wheel or pinch, move by dragging; the arrow keys move between notes and Enter opens one. The list under the map gives the same content to the keyboard and screen readers. Positions start from the previous ones, so the map changes little when a few notes change. |
 | **Clusters** | One card per cluster: its name, size, stability, the notes that connect it to other clusters, its distinctive terms and its most central notes. The pencil button renames it; a name given by hand can be given back to the keyword name. |
-| **Over time** | Notes per cluster and per year, quarter or month. Choose file creation, file modification, or a named note property such as `created` or `updated` directly in the view. The default follows the plugin setting. Missing or invalid property dates are counted as undated rather than replaced by file dates. |
+| **Over time** | Notes per group and per year, quarter or month, grouped by the same colour choices as the map. Filter by title and an inclusive start and end date; dates and periods use UTC. When a date bound is set, undated notes are excluded. Choose file creation, file modification, or a named note property such as `created` or `updated` directly in the view. The default follows the plugin setting. Missing or invalid property dates are counted as undated rather than replaced by file dates. |
 | **Structure** | Does your organisation follow the meaning? The agreement (AMI, ARI) between the clusters by meaning, the communities of your links, your folders and your main tags; whether the links follow the clusters more than random links with the same degrees would (z-score); clusters never linked inside, folders spread over several clusters, and notes far from their folder. These lists invite a look; they never move or change a note. |
 | **Axes** | For each interest axis declared in the settings, how close each cluster is (mean centile of its notes) and the notes closest to the axis. |
 
@@ -33,6 +33,8 @@ Under **Landscape** in the settings:
 - **Date of a note**: last modification, creation, or a property (then give its name, for example `created`).
 - The **Over time** tab can override that date source and property independently; its choices are saved with the view and do not change the default used elsewhere.
 - **Interest axes**: a name and a few words for each theme you want to follow. Each axis is embedded by the same model as the notes, on this device.
+
+Axis and relevance colours require at least one configured interest axis and a working local model. Relevance groups are vault-wide centiles of the best axis score, divided into five bands; they are not absolute similarity percentages. Notes without a score are marked as missing.
 
 ## Names
 

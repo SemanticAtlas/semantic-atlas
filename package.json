@@ -22,6 +22,8 @@
 		"test": "vitest run",
 		"test:watch": "vitest",
 		"check:size": "node scripts/check-bundle-size.mjs",
+		"check:community": "node scripts/check-community.mjs",
+		"test:community": "node --test scripts/check-community.test.mjs",
 		"check:reproducible": "node scripts/check-reproducible.mjs",
 		"docs:llms": "node scripts/build-llms.mjs",
 		"version": "node version-bump.mjs && git add manifest.json versions.json"

@@ -1138,3 +1138,27 @@
 	color: var(--text-muted);
 	font-size: var(--font-ui-smaller);
 }
+.semantic-atlas-statistics {
+	overflow: auto;
+}
+
+.semantic-atlas-stats-summary {
+	display: grid;
+	grid-template-columns: minmax(12em, 1fr) auto;
+	gap: 0.3em 1em;
+}
+
+.semantic-atlas-stats-summary dd {
+	margin: 0;
+	text-align: right;
+	font-variant-numeric: tabular-nums;
+}
+
+.semantic-atlas-stats-table {
+	width: 100%;
+}
+
+.semantic-atlas-stats-table td:last-child {
+	text-align: right;
+	font-variant-numeric: tabular-nums;
+}

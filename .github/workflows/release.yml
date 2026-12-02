@@ -25,6 +25,14 @@ jobs:
             - run: npm test
             - run: npm run build
             - run: npm run check:size
+            - run: npm run test:community
+            - run: npm run check:community
+            - name: Obsidian community scanner rules
+              uses: obsidianmd/obsidian-workflows@v1
+              with:
+                  build: false
+                  scanner-lint: true
+                  strict: true
 
             - name: Tag matches manifest version
               run: |

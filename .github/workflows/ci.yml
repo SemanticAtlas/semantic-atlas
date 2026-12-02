@@ -7,6 +7,18 @@ on:
         branches: ['**']
 
 jobs:
+    obsidian-community:
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+        steps:
+            - uses: actions/checkout@v7
+            - run: git config --global url."https://github.com/".insteadOf ssh://git@github.com/
+            - uses: obsidianmd/obsidian-workflows@v1
+              with:
+                  scanner-lint: true
+                  strict: true
+
     check:
         runs-on: ubuntu-latest
         strategy:
@@ -26,6 +38,8 @@ jobs:
             - run: npm test
             - run: npm run build
             - run: npm run check:size
+            - run: npm run test:community
+            - run: npm run check:community
             - run: npm run check:reproducible
             - name: llms.txt is up to date
               run: |

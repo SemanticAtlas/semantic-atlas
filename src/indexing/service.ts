@@ -30,6 +30,7 @@ import {
 	type NoteInput,
 	type NoteRecord,
 	type RangeTransport,
+	type WorkerLike,
 } from '@semanticatlas/core';
 import embedWasm from '@semanticatlas/engine/embed.wasm';
 import embedWorkerCode from 'virtual:embed-worker';
@@ -43,12 +44,15 @@ import { LanguageCentring, detectLanguage, type Lang } from '@semanticatlas/core
 import type { IndexSettings } from '../settings/schema';
 import { isExcluded, planWork, settingsHash } from './plan';
 import { passageResults } from './passage-results';
+import { IndexRate } from './rate';
+import { CLIPSTRAL_ID, CLIPSTRAL_SPEC, type IndexModelSpec } from './clipstral-model';
+import type { DesktopProvider } from './desktop-provider';
 
 export type IndexPhase = 'off' | 'no-model' | 'downloading' | 'loading' | 'scanning' | 'indexing' | 'ready' | 'paused' | 'error' | 'snapshot';
 
 export interface IndexState {
 	phase: IndexPhase;
-	/** Notes embedded / to embed in the current pass. */
+	/** Notes already up to date or processed / notes in the current pass. */
 	done: number;
 	total: number;
 	/** Bytes downloaded / to download. */
@@ -56,6 +60,8 @@ export interface IndexState {
 	bytesTotal: number;
 	message: string;
 	indexedNotes: number;
+	/** Successfully stored notes per second of active batch work, or null until measurable. */
+	ratePerSecond: number | null;
 }
 
 export interface Passage {
@@ -72,6 +78,7 @@ export interface NoteHit {
 }
 
 const VAULT_KEY = 'semantic-atlas-vault-key';
+const CLIPSTRAL_KEY = 'semantic-atlas-clipstral';
 const BATCH = 4;
 const CHUNK_SEP = '\u0000';
 
@@ -83,17 +90,19 @@ const requestUrlTransport: RangeTransport = async (url, range) => {
 };
 
 export class IndexingService {
-	private state: IndexState = { phase: 'off', done: 0, total: 0, bytesDone: 0, bytesTotal: 0, message: '', indexedNotes: 0 };
+	private state: IndexState = { phase: 'off', done: 0, total: 0, bytesDone: 0, bytesTotal: 0, message: '', indexedNotes: 0, ratePerSecond: null };
+	private readonly rate = new IndexRate();
 	private readonly listeners = new Set<(s: IndexState) => void>();
 	private models: ModelStore | null = null;
 	private store: IndexStore | null = null;
 	private client: EmbeddingClient | null = null;
-	private worker: Worker | null = null;
+	private worker: WorkerLike | null = null;
+	private desktopProvider: DesktopProvider | null = null;
 	private workerUrl: string | null = null;
 	/** Threads embedding now (the worker's own included), once the model is loaded. */
 	threads = 1;
 	/** The model in use: the one chosen in the settings (the default one on phones for a desktop-only model). */
-	private spec: ModelSpec = MODELS[DEFAULT_MODEL];
+	private spec: IndexModelSpec = MODELS[DEFAULT_MODEL];
 	/** Centred vectors (per-language centring, decision D14), rebuilt from the raw ones when needed. */
 	private noteIndex = new VectorIndex(this.spec.dims);
 	private chunkIndex = new VectorIndex(this.spec.dims);
@@ -113,6 +122,7 @@ export class IndexingService {
 	private running = false;
 	private paused = false;
 	private stopped = false;
+	private generation = 0;
 	private download: AbortController | null = null;
 	private readOnly = false;
 	private shareTimer: number | null = null;
@@ -125,7 +135,7 @@ export class IndexingService {
 		private readonly log: Logger,
 	) {}
 
-	get model(): ModelSpec {
+	get model(): IndexModelSpec {
 		return this.spec;
 	}
 
@@ -146,6 +156,7 @@ export class IndexingService {
 
 	/** Apply a changed thread preset after the current pass, without interrupting an active batch. */
 	restartForPerformance(): void {
+		if (this.spec.id === CLIPSTRAL_ID) return;
 		if (!this.allowedHere() || !['loading', 'scanning', 'indexing', 'paused', 'ready'].includes(this.state.phase)) return;
 		this.performanceRestartPending = true;
 		if (this.state.phase === 'ready') this.schedulePerformanceRestart();
@@ -188,9 +199,28 @@ export class IndexingService {
 	// ---- life cycle -------------------------------------------------------------------------
 
 	/** The model chosen in the settings, usable on this device. */
-	private chosenSpec(): ModelSpec {
-		const chosen = (MODELS as Record<string, ModelSpec>)[this.settings().model] ?? MODELS[DEFAULT_MODEL];
+	private chosenSpec(): IndexModelSpec {
+		const chosen = this.settings().model === CLIPSTRAL_ID ? CLIPSTRAL_SPEC : (MODELS as Record<string, ModelSpec>)[this.settings().model] ?? MODELS[DEFAULT_MODEL];
 		return Platform.isMobile && chosen.desktopOnly ? MODELS[DEFAULT_MODEL] : chosen;
+	}
+
+	provider(): DesktopProvider | null {
+		return this.desktopProvider;
+	}
+
+	registerProvider(provider: DesktopProvider): boolean {
+		if (provider.id !== CLIPSTRAL_ID || (this.desktopProvider && this.desktopProvider !== provider)) return false;
+		this.desktopProvider = provider;
+		return true;
+	}
+
+	async withdrawProvider(provider: DesktopProvider): Promise<void> {
+		if (this.desktopProvider !== provider) return;
+		this.desktopProvider = null;
+		if (this.spec.id !== CLIPSTRAL_ID || this.readOnly) return;
+		const stopping = this.stop();
+		if (this.allowedHere() && this.chosenSpec().id === CLIPSTRAL_ID) this.set({ phase: 'no-model', message: '' });
+		await stopping;
 	}
 
 	/**
@@ -211,27 +241,47 @@ export class IndexingService {
 	/** Starts (or restarts) the index according to the settings. */
 	async start(): Promise<void> {
 		this.spec = this.chosenSpec();
-		await this.stop();
+		const stopping = this.stop();
+		const generation = this.generation;
+		await stopping;
+		if (generation !== this.generation) return;
 		this.stopped = false;
 		if (!this.allowedHere()) {
-			if (!(await this.loadSnapshot())) this.set({ phase: 'off', message: '' });
+			const loaded = await this.loadSnapshot(generation);
+			if (generation === this.generation && !loaded) this.set({ phase: 'off', message: '' });
 			return;
 		}
 		try {
-			this.models = await openModelStore();
+			if (this.spec.id !== CLIPSTRAL_ID) {
+				const models = await openModelStore();
+				if (generation !== this.generation) {
+					models.close();
+					return;
+				}
+				this.models = models;
+			}
+			if (generation !== this.generation) return;
 			if (!(await this.hasModel())) {
-				if (!(await this.loadSnapshot())) this.set({ phase: 'no-model', message: '' });
+				if (generation !== this.generation) return;
+				const loaded = await this.loadSnapshot(generation);
+				if (generation === this.generation && !loaded) this.set({ phase: 'no-model', message: '' });
 				return;
 			}
-			await this.loadModel();
-			await this.loadIndex();
+			if (generation !== this.generation) return;
+			await this.loadModel(generation);
+			if (generation !== this.generation) return;
+			await this.loadIndex(generation);
+			if (generation !== this.generation) return;
 			void this.reindexAll();
 		} catch (error) {
+			if (generation !== this.generation) return;
+			this.stopWorker();
 			this.fail(error);
 		}
 	}
 
 	async stop(): Promise<void> {
+		this.generation++;
 		this.stopped = true;
 		this.performanceRestartPending = false;
 		if (this.performanceRestartTimer !== null) window.clearTimeout(this.performanceRestartTimer);
@@ -275,6 +325,7 @@ export class IndexingService {
 	async clearAll(models: boolean): Promise<void> {
 		await this.stop();
 		await deleteAllData(this.vaultKey(), indexedDB, { models });
+		if (models) this.app.saveLocalStorage(CLIPSTRAL_KEY, null);
 		this.set({ phase: 'off', done: 0, total: 0, message: '' });
 	}
 
@@ -291,6 +342,7 @@ export class IndexingService {
 	}
 
 	async hasModel(): Promise<boolean> {
+		if (this.spec.id === CLIPSTRAL_ID) return this.desktopProvider?.configured() ?? false;
 		const store = this.models ?? (this.models = await openModelStore());
 		const have = new Set((await store.listFiles()).map((f) => f.sha256));
 		return this.assets().every((a) => have.has(a.sha256));
@@ -351,7 +403,7 @@ export class IndexingService {
 		return unknown;
 	}
 
-	private async loadModel(): Promise<void> {
+	private async loadModel(generation: number): Promise<void> {
 		this.set({ phase: 'loading', message: '' });
 		const s = this.settings();
 		const config = {
@@ -360,25 +412,41 @@ export class IndexingService {
 			titleWeight: s.titleWeight,
 			...(this.spec.outputDims !== undefined ? { outputDims: this.spec.outputDims } : {}),
 		};
+		if (this.spec.id === CLIPSTRAL_ID) {
+			const provider = this.desktopProvider;
+			if (!provider?.configured()) throw new Error('The Clipstral desktop provider is unavailable or not configured');
+			const worker = await provider.start();
+			if (generation !== this.generation) {
+				worker.terminate();
+				return;
+			}
+			this.worker = worker;
+			this.client = new EmbeddingClient(this.worker);
+			const ready = await this.client.init({ ...config, embedWasm: new Uint8Array(), weights: new Uint8Array(), tokenizerJson: '' });
+			this.threads = ready.threads + 1;
+			return;
+		}
 		// Kernel threads on computers (embed-mt.wasm, same vectors); one thread otherwise, or if
 		// they cannot start here.
 		const threads = performanceDefaults(s.performance, s.threads, { mobile: Platform.isMobile, cores: navigator.hardwareConcurrency, sharedMemory: typeof SharedArrayBuffer !== 'undefined' }).threads;
 		if (threads > 1) {
 			try {
-				await this.startWorker({ ...config, embedWasm: await gunzipBase64(embedMtWasm), threads: { helpers: threads - 1, workerType: 'classic' } });
+				await this.startWorker({ ...config, embedWasm: await gunzipBase64(embedMtWasm), threads: { helpers: threads - 1, workerType: 'classic' } }, generation);
 				return;
 			} catch (e) {
+				if (generation !== this.generation) return;
 				this.log.debug('Embedding threads unavailable, using one thread', e);
 				this.stopWorker();
 			}
 		}
-		await this.startWorker({ ...config, embedWasm: embedWasm.slice() });
+		await this.startWorker({ ...config, embedWasm: embedWasm.slice() }, generation);
 	}
 
 	/** Starts the embedding worker with the model's files read from the store (they are handed over). */
-	private async startWorker(config: Omit<SessionConfig, 'weights' | 'tokenizerJson'>): Promise<void> {
+	private async startWorker(config: Omit<SessionConfig, 'weights' | 'tokenizerJson'>, generation: number): Promise<void> {
 		const store = this.models!;
 		const [weights, tokenizer] = await Promise.all([store.getFile(this.spec.assets.weights.sha256), store.getFile(this.spec.assets.tokenizer.sha256)]);
+		if (generation !== this.generation) return;
 		if (!weights || !tokenizer) throw new Error('Model files are missing');
 		// The worker's URL stays valid while it runs: kernel threads start copies of it.
 		this.workerUrl = URL.createObjectURL(new Blob([embedWorkerCode], { type: 'text/javascript' }));
@@ -397,16 +465,26 @@ export class IndexingService {
 		this.workerUrl = null;
 	}
 
-	private async loadIndex(): Promise<void> {
-		this.store = await openIndexStore(this.vaultKey());
-		const meta = await this.store.meta();
+	private async loadIndex(generation: number): Promise<void> {
+		const store = await openIndexStore(this.vaultKey());
+		if (generation !== this.generation) {
+			store.close();
+			return;
+		}
+		this.store = store;
+		const meta = await store.meta();
+		if (generation !== this.generation) return;
 		const hash = settingsHash(this.settings(), this.spec.assets.weights.sha256);
 		if (!meta || meta.formatVersion !== INDEX_FORMAT_VERSION || meta.modelId !== this.spec.id || meta.settingsHash !== hash) {
 			if (meta) this.log.debug('semantic index: format, model or settings changed, rebuilding');
-			await this.store.clear();
-			await this.store.setMeta({ formatVersion: INDEX_FORMAT_VERSION, modelId: this.spec.id, modelSha256: this.spec.assets.weights.sha256, settingsHash: hash });
+			await store.clear();
+			if (generation !== this.generation) return;
+			await store.setMeta({ formatVersion: INDEX_FORMAT_VERSION, modelId: this.spec.id, modelSha256: this.spec.assets.weights.sha256, settingsHash: hash });
 		}
-		for (const r of await this.store.allNotes()) this.addToMemory(r);
+		if (generation !== this.generation) return;
+		const notes = await store.allNotes();
+		if (generation !== this.generation) return;
+		for (const r of notes) this.addToMemory(r);
 		this.set({});
 	}
 
@@ -506,7 +584,8 @@ export class IndexingService {
 	async reindexAll(): Promise<void> {
 		if (!this.store || !this.client) return;
 		try {
-			this.set({ phase: 'scanning', done: 0, total: 0 });
+			this.rate.reset();
+			this.set({ phase: 'scanning', done: 0, total: 0, ratePerSecond: null });
 			const files = this.app.vault.getMarkdownFiles().filter((f) => this.eligible(f));
 			const facts: { id: string; hash: string; mtime: number }[] = [];
 			for (const file of files) {
@@ -524,7 +603,7 @@ export class IndexingService {
 			}
 			this.log.debug(`semantic index: ${plan.toEmbed.length} to embed, ${plan.unchanged} unchanged, ${plan.toDelete.length} removed`);
 			for (const id of plan.toEmbed) this.pending.add(id);
-			this.set({ done: 0, total: this.pending.size });
+			this.set({ done: plan.unchanged, total: plan.unchanged + this.pending.size });
 			await this.drain();
 		} catch (error) {
 			this.fail(error);
@@ -536,8 +615,11 @@ export class IndexingService {
 		if (!this.isReady()) return;
 		if (this.pending.has(path)) return;
 		const newPass = !this.running && this.pending.size === 0 && this.state.phase !== 'paused';
+		if (newPass) {
+			this.rate.reset();
+		}
 		this.pending.add(path);
-		this.set(newPass ? { done: 0, total: 1 } : { total: this.state.total + 1 });
+		this.set(newPass ? { done: 0, total: 1, ratePerSecond: null } : { total: this.state.total + 1 });
 		void this.drain();
 	}
 
@@ -555,6 +637,7 @@ export class IndexingService {
 		try {
 			while (this.pending.size > 0 && !this.paused && !this.stopped) {
 				this.set({ phase: 'indexing' });
+				const batchStart = performance.now();
 				const batch = [...this.pending].slice(0, BATCH);
 				for (const id of batch) this.pending.delete(id);
 				const inputs: { input: NoteInput; hash: string; content: string; title: string }[] = [];
@@ -589,7 +672,8 @@ export class IndexingService {
 					const source = byId.get(r.id);
 					if (source) this.textIndex.set(r.id, r.title, cleanMarkdown(source.content));
 				}
-				this.set({ done: this.state.done + batch.length });
+				this.rate.record(records.length, performance.now() - batchStart);
+				this.set({ done: this.state.done + batch.length, ratePerSecond: this.rate.perSecond() });
 			}
 			if (!this.stopped) {
 				this.set({ phase: this.paused && this.pending.size > 0 ? 'paused' : 'ready' });
@@ -774,7 +858,7 @@ export class IndexingService {
 	}
 
 	/** Loads the snapshot written by another device, if any; true when loaded. */
-	private async loadSnapshot(): Promise<boolean> {
+	private async loadSnapshot(generation: number): Promise<boolean> {
 		const adapter = this.app.vault.adapter;
 		const manifestPath = this.snapshotPath(MANIFEST);
 		if (!(await adapter.exists(manifestPath))) return false;
@@ -787,10 +871,10 @@ export class IndexingService {
 				if (await adapter.exists(path)) texts.set(name, await adapter.read(path));
 			}
 			const { notes } = decodeSnapshot(manifest, (name) => texts.get(name) ?? null);
-			if (this.stopped) return false;
+			if (this.stopped || generation !== this.generation) return false;
 			this.readOnly = true;
 			// The vectors are those of the model that wrote the snapshot.
-			const snapshotSpec = (MODELS as Record<string, ModelSpec>)[meta.modelId];
+			const snapshotSpec = meta.modelId === CLIPSTRAL_ID ? CLIPSTRAL_SPEC : (MODELS as Record<string, ModelSpec>)[meta.modelId];
 			if (snapshotSpec && snapshotSpec.dims === meta.dims) this.spec = snapshotSpec;
 			this.centring = new LanguageCentring(meta.dims);
 			for (const n of notes) {
@@ -801,7 +885,7 @@ export class IndexingService {
 			this.centredDirty = true;
 			this.revisionCount++;
 			this.set({ phase: 'snapshot', indexedNotes: notes.length, message: new Date(meta.createdAt).toLocaleString() });
-			void this.buildTextIndex();
+			void this.buildTextIndex(generation);
 			return true;
 		} catch (error) {
 			this.log.warn(`semantic index: snapshot not read (${error instanceof Error ? error.message : String(error)})`);
@@ -810,15 +894,16 @@ export class IndexingService {
 	}
 
 	/** Words of every note, for the search without a model. */
-	private async buildTextIndex(): Promise<void> {
+	private async buildTextIndex(generation: number): Promise<void> {
 		for (const file of this.app.vault.getMarkdownFiles()) {
-			if (this.stopped || !this.readOnly) return;
+			if (this.stopped || !this.readOnly || generation !== this.generation) return;
 			if (!this.chunks.has(file.path)) continue;
 			const text = cleanMarkdown(await this.app.vault.cachedRead(file));
+			if (this.stopped || !this.readOnly || generation !== this.generation) return;
 			this.textIndex.set(file.path, file.basename, text);
 			this.setLang(file.path, file.basename, text);
 		}
-		if (!this.stopped && this.readOnly) this.set({});
+		if (!this.stopped && this.readOnly && generation === this.generation) this.set({});
 	}
 
 	/** Writes the snapshot a minute after the index last changed, when sharing is on. */

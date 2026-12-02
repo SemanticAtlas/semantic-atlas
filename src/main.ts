@@ -1,4 +1,4 @@
-import { Menu, Notice, Platform, Plugin, TFile, getLanguage, type WorkspaceLeaf } from 'obsidian';
+import { Menu, Notice, Platform, Plugin, TFile, getLanguage, type Events, type WorkspaceLeaf } from 'obsidian';
 import { createAtlas, type Atlas } from '@semanticatlas/core';
 import engineWasm from '@semanticatlas/engine/engine.wasm';
 import { createTranslator, pickLocale, type Translate } from './i18n';
@@ -23,6 +23,9 @@ import { BASES_VIEW_TYPE, SemanticBasesView } from './views/bases';
 import { IndexProgress } from './views/index-progress';
 import { performanceDefaults } from './settings/performance';
 import { DiscoveryModal } from './views/discovery';
+import { StatisticsView, VIEW_TYPE_STATISTICS } from './views/statistics';
+import { CLIPSTRAL_ID } from './indexing/clipstral-model';
+import { isDesktopProvider, PROVIDER_DISCOVER, PROVIDER_OFFER, PROVIDER_WITHDRAW } from './indexing/desktop-provider';
 
 export default class SemanticAtlasPlugin extends Plugin {
 	override settings: SemanticAtlasSettings = { ...DEFAULT_SETTINGS };
@@ -37,6 +40,7 @@ export default class SemanticAtlasPlugin extends Plugin {
 	private changeTimers = new Map<string, number>();
 	private readonly ribbon = new Map<RibbonAction, HTMLElement>();
 	private readonly explorerOrigins = new Map<string, WorkspaceLeaf>();
+	private layoutReady = false;
 
 	override async onload(): Promise<void> {
 		this.t = createTranslator(pickLocale(getLanguage()));
@@ -54,6 +58,16 @@ export default class SemanticAtlasPlugin extends Plugin {
 			callback: () => void this.openRelations({ local: true }, 'sidebar'),
 		});
 		this.index = new IndexingService(this.app, () => this.settings.index, this.log);
+		const events: Events = this.app.workspace;
+		this.registerEvent(events.on(PROVIDER_OFFER, (value) => {
+			if (!isDesktopProvider(value) || !this.index.registerProvider(value)) return;
+			if (this.layoutReady && this.index.allowedHere() && this.settings.index.model === CLIPSTRAL_ID &&
+				['off', 'no-model', 'snapshot'].includes(this.index.getState().phase) && value.configured()) void this.index.start();
+		}));
+		this.registerEvent(events.on(PROVIDER_WITHDRAW, (value) => {
+			if (isDesktopProvider(value)) void this.index.withdrawProvider(value);
+		}));
+		events.trigger(PROVIDER_DISCOVER);
 		const basesRegistered = this.registerBasesView(BASES_VIEW_TYPE, {
 			name: this.t('bases.viewName'),
 			icon: 'network',
@@ -66,6 +80,8 @@ export default class SemanticAtlasPlugin extends Plugin {
 		if (!basesRegistered) this.log.debug('Bases is disabled; the semantic Bases view is not registered');
 		this.registerView(VIEW_TYPE_RELATED, (leaf) => new RelatedNotesView(leaf, this));
 		this.registerView(VIEW_TYPE_SEARCH, (leaf) => new SemanticSearchView(leaf, this));
+		this.registerView(VIEW_TYPE_STATISTICS, (leaf) => new StatisticsView(leaf, this));
+		this.addCommand({ id: 'open-vault-statistics', name: this.t('stats.command'), callback: () => void this.openStatistics() });
 		this.addCommand({ id: 'set-up-semantic-index', name: this.t('commands.setUpIndex'), callback: () => void this.setUpIndex() });
 		this.addCommand({
 			id: 'search-by-meaning',
@@ -235,6 +251,7 @@ export default class SemanticAtlasPlugin extends Plugin {
 
 		// Start-up work waits for the layout, and 'create' fires for every file while loading.
 		this.app.workspace.onLayoutReady(() => {
+			this.layoutReady = true;
 			void this.index.start();
 			this.registerEvent(this.app.metadataCache.on('changed', (file) => this.onNoteChanged(file)));
 			this.registerEvent(
@@ -263,6 +280,7 @@ export default class SemanticAtlasPlugin extends Plugin {
 	}
 
 	override onunload(): void {
+		this.layoutReady = false;
 		for (const timer of this.changeTimers.values()) window.clearTimeout(timer);
 		this.changeTimers.clear();
 		this.analysis.stop();
@@ -311,7 +329,29 @@ export default class SemanticAtlasPlugin extends Plugin {
 			await this.index.start();
 			return;
 		}
-		new ModelModal(this.app, this.index, this.t, enable).open();
+		if (this.index.model.id === CLIPSTRAL_ID) this.configureClipstral();
+		else new ModelModal(this.app, this.index, this.t, enable).open();
+	}
+
+	configureClipstral(): void {
+		if (Platform.isMobile || this.settingsReadOnly) return;
+		const provider = this.index.provider();
+		if (!provider) {
+			new Notice(this.t('clipstral.needDesktop'));
+			return;
+		}
+		provider.configure(async () => {
+			if (!this.layoutReady || this.index.provider() !== provider || this.settings.index.model !== CLIPSTRAL_ID) {
+				throw new Error(this.t('clipstral.needDesktop'));
+			}
+			await this.index.useChosenModel();
+			this.settings.index.enabled = true;
+			await this.saveSettings();
+			await this.index.start();
+			const state = this.index.getState();
+			if (state.phase === 'error') throw new Error(state.message);
+			if (state.phase === 'no-model') throw new Error(this.t('clipstral.needDesktop'));
+		});
 	}
 
 	confirmClearData(): void {
@@ -320,7 +360,7 @@ export default class SemanticAtlasPlugin extends Plugin {
 			await this.saveSettings();
 			await this.index.clearAll(models);
 			this.analysis.reset();
-		}).open();
+		}, this.settings.index.model === CLIPSTRAL_ID).open();
 	}
 
 	async openRelated(selection?: { text: string; path: string }): Promise<void> {
@@ -338,6 +378,13 @@ export default class SemanticAtlasPlugin extends Plugin {
 		if (!leaf) return;
 		if (leaf.view.getViewType() !== VIEW_TYPE_SEARCH) await leaf.setViewState({ type: VIEW_TYPE_SEARCH, active: true });
 		if (query !== undefined && leaf.view instanceof SemanticSearchView) leaf.view.setQuery(query);
+		await workspace.revealLeaf(leaf);
+	}
+
+	async openStatistics(): Promise<void> {
+		const { workspace } = this.app;
+		const leaf = workspace.getLeavesOfType(VIEW_TYPE_STATISTICS)[0] ?? workspace.getLeaf('tab');
+		if (leaf.view.getViewType() !== VIEW_TYPE_STATISTICS) await leaf.setViewState({ type: VIEW_TYPE_STATISTICS, active: true });
 		await workspace.revealLeaf(leaf);
 	}
 

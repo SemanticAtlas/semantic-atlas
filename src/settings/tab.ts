@@ -8,6 +8,7 @@ import { RIBBON_ACTIONS, type AnalysisSettings, type Axis, type DateSource, type
 import type { IndexState } from '../indexing/service';
 import { IndexProgress } from '../views/index-progress';
 import { LlmTestError, testLlm } from '../llm/test-connection';
+import { CLIPSTRAL_ID } from '../indexing/clipstral-model';
 
 const lines = (text: string): string[] =>
 	text
@@ -355,6 +356,7 @@ export class SemanticAtlasSettingTab extends PluginSettingTab {
 					if (Platform.isMobile && spec.desktopOnly) continue;
 					dropdown.addOption(id, t(id === DEFAULT_MODEL ? 'settings.model.default' : 'settings.model.quality', { mb: Math.round(spec.totalBytes / 1e6) }));
 				}
+				if (!Platform.isMobile) dropdown.addOption(CLIPSTRAL_ID, t('settings.model.clipstral'));
 				dropdown
 					.setValue(plugin.settings.index.model)
 					.setDisabled(readOnly)
@@ -365,6 +367,12 @@ export class SemanticAtlasSettingTab extends PluginSettingTab {
 						this.display();
 					});
 			});
+		if (!Platform.isMobile && plugin.settings.index.model === CLIPSTRAL_ID) {
+			new Setting(el)
+				.setName(t('clipstral.configure'))
+				.setDesc(t(plugin.index.provider() ? 'clipstral.local' : 'clipstral.needDesktop'))
+				.addButton((button) => button.setButtonText(t('clipstral.configure')).setDisabled(readOnly).onClick(() => plugin.configureClipstral()));
+		}
 		if (!Platform.isMobile) {
 			const auto = threadsFor(0, navigator.hardwareConcurrency);
 			new Setting(el)

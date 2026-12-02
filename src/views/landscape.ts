@@ -3,14 +3,15 @@
  * "Quality of the analysis" panel. Everything comes from the last analysis; nothing here writes
  * to a note.
  */
-import { ItemView, Platform, TFile, setIcon, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
+import { ItemView, Notice, Platform, TFile, setIcon, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
 import { MapView, colourOf, type AnalysisResult, type Period } from '@semanticatlas/core';
 import type SemanticAtlasPlugin from '../main';
 import { IndexProgress } from './index-progress';
 import { installGraphKeyboard } from './graph-keyboard';
 import type { MessageKey } from '../i18n';
 import { qualityReport } from '../analysis/quality';
-import { axisTable, growthTable } from '../analysis/tables';
+import { axisTable } from '../analysis/tables';
+import { inDateRange, landscapeGroups, landscapeGrowth, titleMatches, type LandscapeColour } from '../analysis/landscape-groups';
 import type { DateSource } from '../settings/schema';
 
 export const VIEW_TYPE_LANDSCAPE = 'semantic-atlas-landscape';
@@ -25,6 +26,10 @@ interface LandscapeState extends Record<string, unknown> {
 	period: Period;
 	dateSource: DateSource | 'default';
 	dateProperty: string | null;
+	colour: LandscapeColour;
+	filter: string;
+	from: string;
+	to: string;
 }
 
 const isTab = (x: unknown): x is Tab => typeof x === 'string' && (TABS as readonly string[]).includes(x);
@@ -32,7 +37,7 @@ const isPeriod = (x: unknown): x is Period => typeof x === 'string' && (PERIODS 
 const isDateSource = (x: unknown): x is DateSource | 'default' => x === 'default' || x === 'created' || x === 'modified' || x === 'property';
 
 export class LandscapeView extends ItemView {
-	private state: LandscapeState = { tab: 'map', period: 'month', dateSource: 'default', dateProperty: null };
+	private state: LandscapeState = { tab: 'map', period: 'month', dateSource: 'default', dateProperty: null, colour: 'cluster', filter: '', from: '', to: '' };
 	private toolbar: HTMLElement | null = null;
 	private tabBar: HTMLElement | null = null;
 	private message: HTMLElement | null = null;
@@ -72,6 +77,10 @@ export class LandscapeView extends ItemView {
 			if (isPeriod(s.period)) this.state.period = s.period;
 			if (isDateSource(s.dateSource)) this.state.dateSource = s.dateSource;
 			if (typeof s.dateProperty === 'string' || s.dateProperty === null) this.state.dateProperty = s.dateProperty;
+			if (s.colour === 'cluster' || s.colour === 'nearest' || s.colour === 'relevance') this.state.colour = s.colour;
+			if (typeof s.filter === 'string') this.state.filter = s.filter;
+			if (typeof s.from === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.from)) this.state.from = s.from;
+			if (typeof s.to === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.to)) this.state.to = s.to;
 		}
 		await super.setState(state, result);
 		this.render(true);
@@ -104,6 +113,7 @@ export class LandscapeView extends ItemView {
 	}
 
 	override async onClose(): Promise<void> {
+		this.ticket++;
 		this.map?.dispose();
 		this.map = null;
 		await Promise.resolve();
@@ -138,7 +148,7 @@ export class LandscapeView extends ItemView {
 		const usable = result && !result.skipped ? result : null;
 		if (full || usable !== this.shown || this.state.tab !== 'map') {
 			const scroll = this.body.scrollTop;
-			this.renderBody(usable, usable !== this.shown);
+			this.renderBody(usable, full || usable !== this.shown);
 			this.body.scrollTop = scroll;
 		}
 		this.shown = usable;
@@ -153,12 +163,33 @@ export class LandscapeView extends ItemView {
 		setIcon(update, 'refresh-cw');
 		update.disabled = !this.plugin.index.isReady() || this.plugin.analysis.getState().phase === 'running';
 		update.addEventListener('click', () => void this.plugin.analysis.run());
-		if (this.state.tab === 'map' && this.shown) {
+		if ((this.state.tab === 'map' || this.state.tab === 'time') && this.plugin.analysis.result()) {
 			const filter = bar.createEl('input', {
 				type: 'search',
 				attr: { placeholder: this.t('landscape.filter'), 'aria-label': this.t('landscape.filterLabel') },
 			});
-			filter.addEventListener('input', () => this.map?.setFilter(filter.value));
+			filter.value = this.state.filter;
+			filter.addEventListener('input', () => {
+				this.state.filter = filter.value;
+				this.app.workspace.requestSaveLayout();
+				if (this.state.tab === 'map') this.map?.setFilter(filter.value);
+				else this.renderBody(this.plugin.analysis.result(), true);
+			});
+			const label = bar.createEl('label');
+			label.appendText(`${this.t('explorer.colourBy')} `);
+			const select = label.createEl('select', { cls: 'dropdown' });
+			for (const value of ['cluster', 'nearest', 'relevance'] as const) select.createEl('option', { value, text: this.t(`landscape.colour.${value}`) });
+			select.value = this.state.colour;
+			select.addEventListener('change', () => {
+				if (select.value !== 'cluster' && select.value !== 'nearest' && select.value !== 'relevance') return;
+				this.map?.isolate(null);
+				this.state.colour = select.value;
+				this.app.workspace.requestSaveLayout();
+				this.render(true);
+			});
+			if (this.state.colour !== 'cluster' && this.plugin.settings.analysis.axes.length === 0) {
+				bar.createSpan({ cls: 'semantic-atlas-message', text: this.t('relations.noAxes') });
+			}
 		}
 	}
 
@@ -214,6 +245,7 @@ export class LandscapeView extends ItemView {
 	private renderBody(result: AnalysisResult | null, changed: boolean): void {
 		const body = this.body;
 		if (!body) return;
+		this.ticket++;
 		if (this.state.tab !== 'map' || !result) {
 			this.map?.dispose();
 			this.map = null;
@@ -221,16 +253,16 @@ export class LandscapeView extends ItemView {
 		}
 		if (!result) return;
 		body.dataset.tab = this.state.tab;
-		if (this.state.tab === 'map') this.renderMap(body, result, changed);
+		if (this.state.tab === 'map') void this.renderMap(body, result, changed);
 		else if (this.state.tab === 'clusters') this.renderClusters(body, result);
-		else if (this.state.tab === 'time') this.renderTime(body, result);
+		else if (this.state.tab === 'time') void this.renderTime(body, result);
 		else if (this.state.tab === 'axes') void this.renderAxes(body, result);
 		else void this.renderStructure(body, result);
 	}
 
 	// ---- map ------------------------------------------------------------------------------
 
-	private renderMap(body: HTMLElement, result: AnalysisResult, changed: boolean): void {
+	private async renderMap(body: HTMLElement, result: AnalysisResult, changed: boolean): Promise<void> {
 		if (!this.map) {
 			body.empty();
 			this.map = new MapView(body, {
@@ -247,6 +279,12 @@ export class LandscapeView extends ItemView {
 			changed = true;
 		}
 		if (!changed) return;
+		const ticket = this.ticket;
+		let axes;
+		try { axes = this.state.colour === 'cluster' ? [] : await this.plugin.analysis.axes(); }
+		catch (error) { if (ticket === this.ticket) new Notice(this.t('relations.relevanceError', { message: String(error) })); return; }
+		if (ticket !== this.ticket || !this.map) return;
+		const grouping = landscapeGroups(result, this.state.colour, this.plugin.analysis.vectors(), axes, this.t('explorer.missing'));
 		let lo = Infinity;
 		let hi = -Infinity;
 		for (const n of result.notes.values()) {
@@ -258,13 +296,14 @@ export class LandscapeView extends ItemView {
 			points: [...result.notes].map(([id, n]) => ({
 				id,
 				label: this.app.vault.getFileByPath(id)?.basename ?? id,
-				group: n.cluster,
+				group: grouping.byNote.get(id) ?? n.cluster,
 				x: n.x,
 				y: n.y,
 				size: (n.centrality - lo) / span,
 			})),
-			groups: result.clusters.map((c) => ({ id: c.id, name: c.name, stability: c.stability })),
+			groups: grouping.groups,
 		});
+		this.map.setFilter(this.state.filter);
 	}
 
 	// ---- clusters -------------------------------------------------------------------------
@@ -348,7 +387,8 @@ export class LandscapeView extends ItemView {
 
 	// ---- over time ------------------------------------------------------------------------
 
-	private renderTime(body: HTMLElement, result: AnalysisResult): void {
+	private async renderTime(body: HTMLElement, result: AnalysisResult): Promise<void> {
+		const ticket = this.ticket;
 		const dateSource = this.state.dateSource === 'default' ? this.plugin.settings.analysis.dateSource : this.state.dateSource;
 		const property = this.state.dateSource === 'default'
 			? this.plugin.settings.index.dateProperty
@@ -395,9 +435,27 @@ export class LandscapeView extends ItemView {
 			this.app.workspace.requestSaveLayout();
 			this.render(true);
 		});
-		body.createEl('p', { cls: 'semantic-atlas-message', text: source });
+		for (const key of ['from', 'to'] as const) {
+			const rangeLabel = controls.createEl('label');
+			rangeLabel.appendText(`${this.t(`time.${key}`)} `);
+			const input = rangeLabel.createEl('input', { type: 'date' });
+			input.value = this.state[key];
+			input.addEventListener('change', () => {
+				this.state[key] = input.value;
+				this.app.workspace.requestSaveLayout();
+				this.render(true);
+			});
+		}
+		body.createEl('p', { cls: 'semantic-atlas-message', text: `${source} ${this.t('time.utc')}` });
 
-		const table = growthTable(result, this.plugin.analysis.dates(dateSource, property), this.state.period);
+		let axes;
+		try { axes = this.state.colour === 'cluster' ? [] : await this.plugin.analysis.axes(); }
+		catch (error) { if (ticket === this.ticket) body.createEl('p', { text: this.t('relations.relevanceError', { message: String(error) }) }); return; }
+		if (ticket !== this.ticket) return;
+		const dates = this.plugin.analysis.dates(dateSource, property);
+		const allowed = new Set([...result.notes.keys()].filter((id) => titleMatches(this.app.vault.getFileByPath(id)?.basename ?? id, this.state.filter) && inDateRange(dates.get(id), this.state.from, this.state.to)));
+		const groups = landscapeGroups(result, this.state.colour, this.plugin.analysis.vectors(), axes, this.t('explorer.missing'));
+		const table = landscapeGrowth(groups, dates, this.state.period, allowed);
 		if (table.periods.length === 0) {
 			body.createEl('p', { text: this.t('time.noDates') });
 			return;
@@ -412,7 +470,7 @@ export class LandscapeView extends ItemView {
 		const tbody = el.createEl('tbody');
 		for (const row of table.rows) {
 			const tr = tbody.createEl('tr');
-			tr.style.setProperty('--sa-swatch', colourOf(row.cluster));
+			tr.style.setProperty('--sa-swatch', colourOf(row.id));
 			const th = tr.createEl('th', { attr: { scope: 'row' } });
 			th.createSpan({ cls: 'semantic-atlas-swatch', attr: { 'aria-hidden': 'true' } });
 			th.appendText(row.name);

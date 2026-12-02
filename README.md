@@ -7,6 +7,7 @@ Map your Obsidian vault by meaning, not only by links:
 - navigate 2D and 3D semantic maps, with configurable projections, colours, sizes, links and force simulation;
 - find related notes, search by meaning, rediscover older notes, review similar pairs and explore semantic paths;
 - compare notes and clusters with interest axes you define, and inspect the quality of the analysis.
+- inspect vault-wide content and metadata statistics independently of the index.
 
 Notes are processed on your device by default. Optional language-model requests may send the information disclosed before sending to your chosen endpoint.
 
@@ -61,6 +62,8 @@ Run **Set up the semantic index** to choose whether to download or import the mo
 | Clipboard | Writes links or explicitly selected sources and excerpts when you choose to copy them. Never reads the clipboard. |
 | Other capabilities | WebAssembly and Web Workers bundled in `main.js`, IndexedDB, Canvas 2D and WebGL 2 for the 3D view. The optional language model can use a key stored in Obsidian's secret storage. |
 
+The experimental Clipstral option requires the separate desktop-only [Semantic Atlas Desktop](https://github.com/SemanticAtlas/semantic-atlas-obsidian-desktop) companion. After explicit consent, it runs user-selected local Node.js and Python executables and a separately installed core runtime. Those trusted local processes receive note text; their paths are stored locally per vault and device. Nothing is downloaded automatically. See the [setup guide](docs/SEMANTIC-INDEX.md#experimental-clipstral-on-desktop).
+
 ## Credits
 
 Bundled in `main.js`:
@@ -76,6 +79,8 @@ Downloaded on request: [granite-embedding-97m-multilingual-r2](https://huggingfa
 No telemetry, no account, no ads, no paid features.
 
 ## Development
+
+After building, `npm run test:community` exercises the preflight checks and `npm run check:community` checks manifest and version fields, required release files and direct Node/Electron imports in plugin source. CI and release run both. This is not the official directory review and cannot check all policies or dynamically constructed dependencies.
 
 Requires Node.js 22.12 or later and [just](https://github.com/casey/just).
 

@@ -115,6 +115,7 @@ export class ClearDataModal extends Modal {
 		private readonly t: Translate,
 		private readonly modelBytes: number,
 		private readonly onConfirm: (models: boolean) => Promise<void>,
+		private readonly externalModel = false,
 	) {
 		super(app);
 	}
@@ -124,7 +125,8 @@ export class ClearDataModal extends Modal {
 		this.setTitle(t('clear.title'));
 		contentEl.createEl('p', { text: t('clear.body') });
 		let models = false;
-		new Setting(contentEl).setName(t('clear.models', { mb: mb(this.modelBytes) })).addToggle((toggle) =>
+		if (this.externalModel) contentEl.createEl('p', { text: t('clipstral.clearInfo') });
+		new Setting(contentEl).setName(this.externalModel ? t('clipstral.clearModels') : t('clear.models', { mb: mb(this.modelBytes) })).addToggle((toggle) =>
 			toggle.setValue(false).onChange((v) => {
 				models = v;
 			}),

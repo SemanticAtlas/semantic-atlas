@@ -197,6 +197,7 @@ describe('settings version 3 (analysis, axes, names)', () => {
 	});
 
 	it('keeps a known embedding model, and falls back to the default one otherwise', () => {
+		expect(migrateSettings({ ...DEFAULT_SETTINGS, index: { ...DEFAULT_SETTINGS.index, model: 'clipstral-1b-bfdaf7bd' } }).settings.index.model).toBe('clipstral-1b-bfdaf7bd');
 		expect(migrateSettings({}).settings.index.model).toBe('granite-r2-q8_0');
 		expect(migrateSettings({ ...DEFAULT_SETTINGS, index: { ...DEFAULT_SETTINGS.index, model: 'qwen3-0.6b-q8_0' } }).settings.index.model).toBe('qwen3-0.6b-q8_0');
 		expect(migrateSettings({ ...DEFAULT_SETTINGS, index: { ...DEFAULT_SETTINGS.index, model: 'gpt-9' } }).settings.index.model).toBe('granite-r2-q8_0');

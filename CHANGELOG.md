@@ -9,12 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Indexing progress now includes already up-to-date notes when resuming an interrupted vault.
 - The 3D ground is opaque and extends to the horizon; notes and stars behind it are hidden.
 - Use core 0.21.0 to enable 3D environment and display controls and note hover previews in the explorer.
 - Clarify optional HyDE network disclosure and current multilingual evaluation limits.
 
 ### Added
 
+- Map and timeline colouring by cluster, nearest interest axis or relevance centile, plus a shared title filter and an inclusive date range for the timeline.
+- Experimental desktop Clipstral text indexing via the optional desktop companion and an explicitly configured local core runtime, with per-device paths and consent.
+- A read-only vault statistics view for note content, metadata and distributions, plus indexing throughput in the progress display.
 - Discovery: random notes, a daily selection by modification date, semantic bridges and review of near-duplicate candidates.
 - An adventurous semantic walk in the explorer and optional source-backed answers from selected search results, with an exact-prompt preview.
 - Test the configured language model with a short JSON chat request that contains no vault content.

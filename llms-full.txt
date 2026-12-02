@@ -9,6 +9,7 @@ Map your Obsidian vault by meaning, not only by links:
 - navigate 2D and 3D semantic maps, with configurable projections, colours, sizes, links and force simulation;
 - find related notes, search by meaning, rediscover older notes, review similar pairs and explore semantic paths;
 - compare notes and clusters with interest axes you define, and inspect the quality of the analysis.
+- inspect vault-wide content and metadata statistics independently of the index.
 
 Notes are processed on your device by default. Optional language-model requests may send the information disclosed before sending to your chosen endpoint.
 
@@ -63,6 +64,8 @@ Run **Set up the semantic index** to choose whether to download or import the mo
 | Clipboard | Writes links or explicitly selected sources and excerpts when you choose to copy them. Never reads the clipboard. |
 | Other capabilities | WebAssembly and Web Workers bundled in `main.js`, IndexedDB, Canvas 2D and WebGL 2 for the 3D view. The optional language model can use a key stored in Obsidian's secret storage. |
 
+The experimental Clipstral option requires the separate desktop-only [Semantic Atlas Desktop](https://github.com/SemanticAtlas/semantic-atlas-obsidian-desktop) companion. After explicit consent, it runs user-selected local Node.js and Python executables and a separately installed core runtime. Those trusted local processes receive note text; their paths are stored locally per vault and device. Nothing is downloaded automatically. See the [setup guide](docs/SEMANTIC-INDEX.md#experimental-clipstral-on-desktop).
+
 ## Credits
 
 Bundled in `main.js`:
@@ -78,6 +81,8 @@ Downloaded on request: [granite-embedding-97m-multilingual-r2](https://huggingfa
 No telemetry, no account, no ads, no paid features.
 
 ## Development
+
+After building, `npm run test:community` exercises the preflight checks and `npm run check:community` checks manifest and version fields, required release files and direct Node/Electron imports in plugin source. CI and release run both. This is not the official directory review and cannot check all policies or dynamically constructed dependencies.
 
 Requires Node.js 22.12 or later and [just](https://github.com/casey/just).
 
@@ -107,12 +112,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Indexing progress now includes already up-to-date notes when resuming an interrupted vault.
 - The 3D ground is opaque and extends to the horizon; notes and stars behind it are hidden.
 - Use core 0.21.0 to enable 3D environment and display controls and note hover previews in the explorer.
 - Clarify optional HyDE network disclosure and current multilingual evaluation limits.
 
 ### Added
 
+- Map and timeline colouring by cluster, nearest interest axis or relevance centile, plus a shared title filter and an inclusive date range for the timeline.
+- Experimental desktop Clipstral text indexing via the optional desktop companion and an explicitly configured local core runtime, with per-device paths and consent.
+- A read-only vault statistics view for note content, metadata and distributions, plus indexing throughput in the progress display.
 - Discovery: random notes, a daily selection by modification date, semantic bridges and review of near-duplicate candidates.
 - An adventurous semantic walk in the explorer and optional source-backed answers from selected search results, with an exact-prompt preview.
 - Test the configured language model with a short JSON chat request that contains no vault content.
@@ -360,9 +369,9 @@ Run **Open the landscape**. The analysis runs by itself in the background a few 
 
 | Tab | What it shows |
 |---|---|
-| **Map** | Every note as a point, coloured by cluster; close points have close meanings. The cluster names sit at their centres. Click a note to open it; select a cluster in the legend to show it alone; filter by title words. Zoom with the wheel or pinch, move by dragging; the arrow keys move between notes and Enter opens one. The list under the map gives the same content to the keyboard and screen readers. Positions start from the previous ones, so the map changes little when a few notes change. |
+| **Map** | Every note as a point; close points have close meanings. Colour by cluster, nearest interest axis, or relevance centile band. Click a note to open it; select a group in the legend to show it alone; filter by title words. Zoom with the wheel or pinch, move by dragging; the arrow keys move between notes and Enter opens one. The list under the map gives the same content to the keyboard and screen readers. Positions start from the previous ones, so the map changes little when a few notes change. |
 | **Clusters** | One card per cluster: its name, size, stability, the notes that connect it to other clusters, its distinctive terms and its most central notes. The pencil button renames it; a name given by hand can be given back to the keyword name. |
-| **Over time** | Notes per cluster and per year, quarter or month. Choose file creation, file modification, or a named note property such as `created` or `updated` directly in the view. The default follows the plugin setting. Missing or invalid property dates are counted as undated rather than replaced by file dates. |
+| **Over time** | Notes per group and per year, quarter or month, grouped by the same colour choices as the map. Filter by title and an inclusive start and end date; dates and periods use UTC. When a date bound is set, undated notes are excluded. Choose file creation, file modification, or a named note property such as `created` or `updated` directly in the view. The default follows the plugin setting. Missing or invalid property dates are counted as undated rather than replaced by file dates. |
 | **Structure** | Does your organisation follow the meaning? The agreement (AMI, ARI) between the clusters by meaning, the communities of your links, your folders and your main tags; whether the links follow the clusters more than random links with the same degrees would (z-score); clusters never linked inside, folders spread over several clusters, and notes far from their folder. These lists invite a look; they never move or change a note. |
 | **Axes** | For each interest axis declared in the settings, how close each cluster is (mean centile of its notes) and the notes closest to the axis. |
 
@@ -385,6 +394,8 @@ Under **Landscape** in the settings:
 - **Date of a note**: last modification, creation, or a property (then give its name, for example `created`).
 - The **Over time** tab can override that date source and property independently; its choices are saved with the view and do not change the default used elsewhere.
 - **Interest axes**: a name and a few words for each theme you want to follow. Each axis is embedded by the same model as the notes, on this device.
+
+Axis and relevance colours require at least one configured interest axis and a working local model. Relevance groups are vault-wide centiles of the best axis score, divided into five bands; they are not absolute similarity percentages. Notes without a score are marked as missing.
 
 ## Names
 
@@ -566,7 +577,7 @@ Nothing is downloaded before you click. The model is never updated silently: a n
 
 ## Choose the model
 
-The setting **Embedding model** offers two models. Changing it indexes the vault again with the new model, after the same download dialog; the files of the other model stay on the device until you clear the data of the plugin.
+The setting **Embedding model** offers the two built-in models below and an experimental local Clipstral backend on desktop. Changing the model indexes the vault again. Built-in model files stay on the device until you clear the data of the plugin.
 
 | Model | Download | 516 notes, 3 threads (computer) | 1 thread | Memory | Where |
 |---|--:|--:|--:|--:|---|
@@ -579,13 +590,21 @@ Qwen3 gives better maps and search across languages: on the S2 test set, with pe
 
 Qwen3's files are the official ones, downloaded from [Hugging Face](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF) at a fixed commit (`370f27d7` for the GGUF Q8_0 weights, `97b0c614` for the tokenizer and configuration), which redirects to its CDN (`*.cdn.hf.co`); each file's SHA-256 is checked, as for granite. **Import files…** accepts the same three files: the Q8_0 weights, tokenizer and configuration, recognised by their hashes.
 
-The plugin does not yet accept arbitrary Hugging Face models. The shared core supports supplying compatible safetensors and their configuration, but this is not yet integrated into the plugin's model selector.
+### Experimental Clipstral on desktop
 
-On a phone or tablet, Qwen3 is not offered and granite is used. A snapshot of the index shared by a computer keeps the model it was made with: the phone reads it whatever its own setting.
+Clipstral (Mistral Multimodal Embed 1B, Apache-2.0) is an optional local backend, not a WASM model or an automatic download. Install and enable the separate desktop-only [Semantic Atlas Desktop](https://github.com/SemanticAtlas/semantic-atlas-obsidian-desktop) companion alongside this plugin. It also needs a separately installed **experimental, currently unpublished** Semantic Atlas core runtime, standalone Node.js, Python environment, and pinned model files (about 2.5 GB, with additional memory needed). Follow `src/embed/clipstral-runtime/README.md` in that core installation; build the core and install its dependencies. Use the complete model revision specified there, including its Python source. The runtime verifies the pinned files before loading model code and uses offline mode.
+
+Select **Clipstral 1B** and configure absolute paths to standalone Node, the Python executable, the core runtime's `host.mjs`, and the model directory; choose CPU, Apple MPS or CUDA. Obsidian's Electron executable is not a substitute for standalone Node. On the tested Mac M4, MPS uses a PyTorch CPU fallback for unsupported operations. After reviewing the warning, explicitly trust the files and start indexing. Only use trusted files and keep them protected: the selected executables and scripts run with your user's permissions and receive note text. The worker communicates locally over standard input/output; there is no automatic model download or network request by the plugin.
+
+Paths are stored in Obsidian's vault-specific local storage on each device, not in synced plugin settings. Startup reuses the saved configuration; a different desktop must be configured separately. If the companion is disabled, Clipstral indexing stops without deleting the index; enabling it resumes indexing. Clearing downloaded models also forgets the paths, but does not delete the separately installed files. The plugin indexes and searches **text** with Clipstral; it does not yet index or search image attachments. Other arbitrary Hugging Face models are not supported.
+
+On a phone or tablet, Qwen3 and Clipstral are not offered and granite is used for local indexing. A snapshot of the index shared by a computer keeps the model it was made with: the phone reads it whatever its own setting.
 
 ## Progress and performance
 
-The desktop status bar and the Semantic Atlas ribbon icon show activity while loading the model, checking notes or indexing. The plugin settings, related notes, semantic search, landscape and explorer also show progress, including on mobile: the bar counts notes processed in the current indexing pass. Download progress uses bytes; checking notes has an indeterminate indicator. The animation respects reduced-motion preferences.
+The desktop status bar and the Semantic Atlas ribbon icon show activity while loading the model, checking notes or indexing. The plugin settings, related notes, semantic search, landscape and explorer also show progress, including on mobile: once checking finishes, the bar includes notes already up to date as well as notes processed in this pass. Once measurable, the rate shows successfully stored notes per second, minute or hour, averaged over active batch work; time paused or between batches is excluded. Download progress uses bytes; checking notes has an indeterminate indicator. The animation respects reduced-motion preferences.
+
+The local index is saved in IndexedDB as each batch completes. After restarting Obsidian, the plugin checks note content and resumes with changed or unfinished notes; the interrupted batch can be repeated. A changed model or passage settings, cleared local data or browser storage eviction requires rebuilding. Checking all notes can take time even when they do not need embedding.
 
 **Performance preset** in the plugin settings chooses resource defaults for this device. Automatic estimates from the number of logical CPU cores (not a speed, GPU or memory benchmark): mobile and computers with at most two logical cores use Economy; other computers use Balanced. Unknown CPU counts use a conservative four-core assumption. You can choose a different preset:
 
@@ -614,6 +633,11 @@ The vectors are exactly the same with any thread count. In the test above, Qwen3
 | **Discover and rediscover notes** | Open a random note, see a daily selection, find a semantic bridge or review near-duplicates. |
 | **Pause indexing** / **Resume indexing** | Stops or restarts the background work. |
 | **Clear all data of the plugin** | Deletes this vault's index, and optionally the model, from this device. |
+| **Open vault statistics** | Read-only overview of all Markdown notes, including those excluded from indexing. |
+
+### Vault statistics
+
+The statistics view reads all Markdown notes locally and can be refreshed on demand. It reports file sizes, approximate word and character counts, mean and median note length, empty notes, distributions by length, folder, filesystem creation and modification year, and metadata-cache coverage. It also summarises tags, properties and value types, headings, links and tasks. Words and characters use cleaned Markdown; frontmatter is excluded when its cache is available. Bytes include the whole file. Metadata figures cover only notes with a cache and may be incomplete while Obsidian is loading it. Failed reads are reported; this is a snapshot, not an automatically updated dashboard.
 
 In **Related notes**:
 
@@ -687,6 +711,8 @@ By default the index does not run on phones and tablets (memory and battery). Tw
 - **Index on the device** (setting **Index on phones and tablets**): the model is downloaded there too (about 129 MB) and the device indexes on its own.
 
 Measured on 516 notes: snapshot of 337 KB written in 0.1 s; related notes read from it match the full index.
+
+The JSON files are only the optional sync snapshot, not the local IndexedDB index used to resume work. Their vectors are quantized to one byte per dimension, then encoded as base64 (about one-third overhead); paths and hashes add more. Each update currently rewrites the shards, so large vaults can incur substantial sync traffic. In a synthetic 13,000-note benchmark, 384-dimensional vectors produced 8.2 MB of JSON versus 5.9 MB gzipped; 1,024-dimensional vectors produced 19.3 MB versus 14.3 MB gzipped. Actual sizes vary with paths, hashes and vectors. A binary format could reduce size, but needs a versioned migration, compatible readers and sync settings; it has not been introduced here.
 
 
 <!-- docs/SPEC.md -->

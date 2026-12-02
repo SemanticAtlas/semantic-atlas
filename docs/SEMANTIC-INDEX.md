@@ -12,7 +12,7 @@ Nothing is downloaded before you click. The model is never updated silently: a n
 
 ## Choose the model
 
-The setting **Embedding model** offers two models. Changing it indexes the vault again with the new model, after the same download dialog; the files of the other model stay on the device until you clear the data of the plugin.
+The setting **Embedding model** offers the two built-in models below and an experimental local Clipstral backend on desktop. Changing the model indexes the vault again. Built-in model files stay on the device until you clear the data of the plugin.
 
 | Model | Download | 516 notes, 3 threads (computer) | 1 thread | Memory | Where |
 |---|--:|--:|--:|--:|---|
@@ -25,13 +25,21 @@ Qwen3 gives better maps and search across languages: on the S2 test set, with pe
 
 Qwen3's files are the official ones, downloaded from [Hugging Face](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF) at a fixed commit (`370f27d7` for the GGUF Q8_0 weights, `97b0c614` for the tokenizer and configuration), which redirects to its CDN (`*.cdn.hf.co`); each file's SHA-256 is checked, as for granite. **Import files…** accepts the same three files: the Q8_0 weights, tokenizer and configuration, recognised by their hashes.
 
-The plugin does not yet accept arbitrary Hugging Face models. The shared core supports supplying compatible safetensors and their configuration, but this is not yet integrated into the plugin's model selector.
+### Experimental Clipstral on desktop
 
-On a phone or tablet, Qwen3 is not offered and granite is used. A snapshot of the index shared by a computer keeps the model it was made with: the phone reads it whatever its own setting.
+Clipstral (Mistral Multimodal Embed 1B, Apache-2.0) is an optional local backend, not a WASM model or an automatic download. Install and enable the separate desktop-only [Semantic Atlas Desktop](https://github.com/SemanticAtlas/semantic-atlas-obsidian-desktop) companion alongside this plugin. It also needs a separately installed **experimental, currently unpublished** Semantic Atlas core runtime, standalone Node.js, Python environment, and pinned model files (about 2.5 GB, with additional memory needed). Follow `src/embed/clipstral-runtime/README.md` in that core installation; build the core and install its dependencies. Use the complete model revision specified there, including its Python source. The runtime verifies the pinned files before loading model code and uses offline mode.
+
+Select **Clipstral 1B** and configure absolute paths to standalone Node, the Python executable, the core runtime's `host.mjs`, and the model directory; choose CPU, Apple MPS or CUDA. Obsidian's Electron executable is not a substitute for standalone Node. On the tested Mac M4, MPS uses a PyTorch CPU fallback for unsupported operations. After reviewing the warning, explicitly trust the files and start indexing. Only use trusted files and keep them protected: the selected executables and scripts run with your user's permissions and receive note text. The worker communicates locally over standard input/output; there is no automatic model download or network request by the plugin.
+
+Paths are stored in Obsidian's vault-specific local storage on each device, not in synced plugin settings. Startup reuses the saved configuration; a different desktop must be configured separately. If the companion is disabled, Clipstral indexing stops without deleting the index; enabling it resumes indexing. Clearing downloaded models also forgets the paths, but does not delete the separately installed files. The plugin indexes and searches **text** with Clipstral; it does not yet index or search image attachments. Other arbitrary Hugging Face models are not supported.
+
+On a phone or tablet, Qwen3 and Clipstral are not offered and granite is used for local indexing. A snapshot of the index shared by a computer keeps the model it was made with: the phone reads it whatever its own setting.
 
 ## Progress and performance
 
-The desktop status bar and the Semantic Atlas ribbon icon show activity while loading the model, checking notes or indexing. The plugin settings, related notes, semantic search, landscape and explorer also show progress, including on mobile: the bar counts notes processed in the current indexing pass. Download progress uses bytes; checking notes has an indeterminate indicator. The animation respects reduced-motion preferences.
+The desktop status bar and the Semantic Atlas ribbon icon show activity while loading the model, checking notes or indexing. The plugin settings, related notes, semantic search, landscape and explorer also show progress, including on mobile: once checking finishes, the bar includes notes already up to date as well as notes processed in this pass. Once measurable, the rate shows successfully stored notes per second, minute or hour, averaged over active batch work; time paused or between batches is excluded. Download progress uses bytes; checking notes has an indeterminate indicator. The animation respects reduced-motion preferences.
+
+The local index is saved in IndexedDB as each batch completes. After restarting Obsidian, the plugin checks note content and resumes with changed or unfinished notes; the interrupted batch can be repeated. A changed model or passage settings, cleared local data or browser storage eviction requires rebuilding. Checking all notes can take time even when they do not need embedding.
 
 **Performance preset** in the plugin settings chooses resource defaults for this device. Automatic estimates from the number of logical CPU cores (not a speed, GPU or memory benchmark): mobile and computers with at most two logical cores use Economy; other computers use Balanced. Unknown CPU counts use a conservative four-core assumption. You can choose a different preset:
 
@@ -60,6 +68,11 @@ The vectors are exactly the same with any thread count. In the test above, Qwen3
 | **Discover and rediscover notes** | Open a random note, see a daily selection, find a semantic bridge or review near-duplicates. |
 | **Pause indexing** / **Resume indexing** | Stops or restarts the background work. |
 | **Clear all data of the plugin** | Deletes this vault's index, and optionally the model, from this device. |
+| **Open vault statistics** | Read-only overview of all Markdown notes, including those excluded from indexing. |
+
+### Vault statistics
+
+The statistics view reads all Markdown notes locally and can be refreshed on demand. It reports file sizes, approximate word and character counts, mean and median note length, empty notes, distributions by length, folder, filesystem creation and modification year, and metadata-cache coverage. It also summarises tags, properties and value types, headings, links and tasks. Words and characters use cleaned Markdown; frontmatter is excluded when its cache is available. Bytes include the whole file. Metadata figures cover only notes with a cache and may be incomplete while Obsidian is loading it. Failed reads are reported; this is a snapshot, not an automatically updated dashboard.
 
 In **Related notes**:
 
@@ -133,3 +146,5 @@ By default the index does not run on phones and tablets (memory and battery). Tw
 - **Index on the device** (setting **Index on phones and tablets**): the model is downloaded there too (about 129 MB) and the device indexes on its own.
 
 Measured on 516 notes: snapshot of 337 KB written in 0.1 s; related notes read from it match the full index.
+
+The JSON files are only the optional sync snapshot, not the local IndexedDB index used to resume work. Their vectors are quantized to one byte per dimension, then encoded as base64 (about one-third overhead); paths and hashes add more. Each update currently rewrites the shards, so large vaults can incur substantial sync traffic. In a synthetic 13,000-note benchmark, 384-dimensional vectors produced 8.2 MB of JSON versus 5.9 MB gzipped; 1,024-dimensional vectors produced 19.3 MB versus 14.3 MB gzipped. Actual sizes vary with paths, hashes and vectors. A binary format could reduce size, but needs a versioned migration, compatible readers and sync settings; it has not been introduced here.

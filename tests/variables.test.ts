@@ -95,8 +95,8 @@ describe('link graph encoding', () => {
 
 	it('encodes categories, measures and missing values consistently with the explorer', () => {
 		const encoded = relationsEncoding([...ids, 'unanalysed'], 'folder', 'pagerank', ctx, t);
-		expect(encoded.styles[0]).toMatchObject({ colourLabel: 'Music', size: 1, sizeLabel: '0.4' });
-		expect(encoded.styles[2]).toMatchObject({ colour: '#9a9a9a', colourLabel: 'No value', sizeLabel: '0.1' });
+		expect(encoded.styles[0]).toMatchObject({ colourLabel: 'Music', size: 1, sizeLabel: (0.4).toLocaleString() });
+		expect(encoded.styles[2]).toMatchObject({ colour: '#9a9a9a', colourLabel: 'No value', sizeLabel: (0.1).toLocaleString() });
 		expect(encoded.styles[4]).toMatchObject({ colour: '#9a9a9a', colourLabel: 'No value', size: 0.5, sizeLabel: 'No value' });
 		expect(encoded.legend?.type).toBe('categories');
 		const fixed = relationsEncoding(ids, 'date', 'fixed', ctx, t);

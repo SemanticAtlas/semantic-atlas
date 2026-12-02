@@ -1,11 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
-import { TFile, type App } from 'obsidian';
+import { Platform, TFile, type App } from 'obsidian';
 import type { EmbeddedNote, NoteInput, NoteRecord } from '@semanticatlas/core';
 import { DEFAULT_SETTINGS } from '../src/settings/schema';
 import { settingsHash } from '../src/indexing/plan';
 import { encodeSnapshot } from '../src/indexing/snapshot';
 import { IndexingService } from '../src/indexing/service';
 import { AnalysisService, type AnalysisDeps } from '../src/analysis/service';
+import { CLIPSTRAL_ID } from '../src/indexing/clipstral-model';
+import type { DesktopProvider } from '../src/indexing/desktop-provider';
+import type { WorkerLike } from '@semanticatlas/core';
 
 const mocks = vi.hoisted(() => ({
 	modelStore: vi.fn(),
@@ -39,6 +42,24 @@ const vector = (a: number, b: number): Float32Array => {
 };
 
 describe('centring in a shared index', () => {
+	it('recognises a Clipstral snapshot on mobile without starting a local model', async () => {
+		const settings = { ...DEFAULT_SETTINGS.index, model: CLIPSTRAL_ID };
+		const vector = new Float32Array(1024);
+		vector[0] = 1;
+		const files = encodeSnapshot(
+			{ format: 1, modelId: CLIPSTRAL_ID, modelSha256: 'x', settingsHash: 'x', dims: 1024, createdAt: 1 },
+			[{ id: 'public.md', hash: 'x', vector }],
+		);
+		const texts = new Map(files.map((file) => [`${settings.shareFolder}/${file.name}`, file.text]));
+		const app = { vault: { getMarkdownFiles: () => [], adapter: { exists: async (path: string) => texts.has(path), read: async (path: string) => texts.get(path)! } } } as unknown as App;
+		const service = new IndexingService(app, () => settings, logger);
+		await service.start();
+		expect(service.isReadOnly()).toBe(true);
+		expect(service.model.id).toBe(CLIPSTRAL_ID);
+		expect(service.noteVectors().vectors).toHaveLength(1024);
+		await service.stop();
+	});
+
 	it('rebuilds snapshot vectors from raw data without changing the indexing hash', async () => {
 		const settings = { ...DEFAULT_SETTINGS.index };
 		const source = [vector(0.8, 0.6), vector(0.6, 0.8)];
@@ -69,6 +90,112 @@ describe('centring in a shared index', () => {
 		service.centringChanged();
 		expect(service.noteVectors().vectors.slice(0, 384)).toEqual(centred);
 		await service.stop();
+	});
+
+	describe('Clipstral setup', () => {
+		it('terminates a provider worker that starts after cancellation', async () => {
+			const wasMobile = Platform.isMobile;
+			Platform.isMobile = false;
+			const local = new Map<string, unknown>();
+			const app = {
+				loadLocalStorage: (key: string) => local.get(key) ?? null,
+				saveLocalStorage: (key: string, value: unknown) => local.set(key, value),
+				vault: { adapter: { exists: async () => false } },
+			} as unknown as App;
+			const settings = { ...DEFAULT_SETTINGS.index, enabled: true, model: CLIPSTRAL_ID };
+			const service = new IndexingService(app, () => settings, logger);
+			const terminate = vi.fn();
+			const worker = { terminate } as unknown as WorkerLike;
+			let release!: (worker: WorkerLike) => void;
+			const start = vi.fn(() => new Promise<WorkerLike>((resolve) => { release = resolve; }));
+			const provider: DesktopProvider = { version: 1, id: CLIPSTRAL_ID, configured: () => true, start, configure: () => {} };
+			try {
+				await service.useChosenModel();
+				expect(await service.hasModel()).toBe(false);
+				expect(service.registerProvider(provider)).toBe(true);
+				expect(await service.hasModel()).toBe(true);
+				const starting = service.start();
+				await vi.waitFor(() => expect(start).toHaveBeenCalledOnce());
+				await service.stop();
+				release(worker);
+				await starting;
+				expect(terminate).toHaveBeenCalledOnce();
+			} finally {
+				Platform.isMobile = wasMobile;
+				await service.stop();
+			}
+		});
+
+		it('withdraws a starting provider without deleting the local index and accepts a replacement', async () => {
+			const wasMobile = Platform.isMobile;
+			Platform.isMobile = false;
+			const app = { vault: { adapter: { exists: async () => false } } } as unknown as App;
+			const settings = { ...DEFAULT_SETTINGS.index, enabled: true, model: CLIPSTRAL_ID };
+			const service = new IndexingService(app, () => settings, logger);
+			const terminate = vi.fn();
+			let release!: (worker: WorkerLike) => void;
+			const start = vi.fn(() => new Promise<WorkerLike>((resolve) => { release = resolve; }));
+			const provider: DesktopProvider = { version: 1, id: CLIPSTRAL_ID, configured: () => true, start, configure: () => {} };
+			try {
+				await service.useChosenModel();
+				service.registerProvider(provider);
+				const starting = service.start();
+				await vi.waitFor(() => expect(start).toHaveBeenCalledOnce());
+				const withdrawing = service.withdrawProvider(provider);
+				expect(service.getState().phase).toBe('no-model');
+				expect(await service.hasModel()).toBe(false);
+				expect(service.registerProvider(provider)).toBe(true);
+				await withdrawing;
+				expect(service.provider()).toBe(provider);
+				release({ terminate } as unknown as WorkerLike);
+				await starting;
+				expect(terminate).toHaveBeenCalledOnce();
+				expect(await service.hasModel()).toBe(true);
+			} finally {
+				Platform.isMobile = wasMobile;
+				await service.stop();
+			}
+		});
+
+		it('does not apply an old snapshot after a provider starts', async () => {
+			const wasMobile = Platform.isMobile;
+			Platform.isMobile = false;
+			const settings = { ...DEFAULT_SETTINGS.index, enabled: true, model: CLIPSTRAL_ID };
+			const vector = new Float32Array(1024);
+			vector[0] = 1;
+			const files = encodeSnapshot(
+				{ format: 1, modelId: CLIPSTRAL_ID, modelSha256: 'x', settingsHash: 'x', dims: 1024, createdAt: 1 },
+				[{ id: 'public.md', hash: 'x', vector }],
+			);
+			const texts = new Map(files.map((file) => [`${settings.shareFolder}/${file.name}`, file.text]));
+			let releaseRead!: (value: string) => void;
+			const read = vi.fn((path: string) => path.endsWith('manifest.json')
+				? new Promise<string>((resolve) => { releaseRead = resolve; })
+				: Promise.resolve(texts.get(path)!));
+			const app = { vault: { adapter: { exists: async (path: string) => texts.has(path), read }, getMarkdownFiles: () => [] } } as unknown as App;
+			const service = new IndexingService(app, () => settings, logger);
+			let releaseWorker!: (worker: WorkerLike) => void;
+			const start = vi.fn(() => new Promise<WorkerLike>((resolve) => { releaseWorker = resolve; }));
+			const provider: DesktopProvider = { version: 1, id: CLIPSTRAL_ID, configured: () => true, start, configure: () => {} };
+			try {
+				const old = service.start();
+				await vi.waitFor(() => expect(read).toHaveBeenCalled());
+				service.registerProvider(provider);
+				const current = service.start();
+				await vi.waitFor(() => expect(start).toHaveBeenCalledOnce());
+				const manifest = files.find((file) => file.name.endsWith('manifest.json'))!;
+				releaseRead(manifest.text);
+				await old;
+				expect(service.isReadOnly()).toBe(false);
+				expect(service.getState().phase).toBe('loading');
+				await service.stop();
+				releaseWorker({ terminate: vi.fn() } as unknown as WorkerLike);
+				await current;
+			} finally {
+				Platform.isMobile = wasMobile;
+				await service.stop();
+			}
+		});
 	});
 });
 
@@ -122,6 +249,70 @@ describe('centring with a local model', () => {
 });
 
 describe('indexing progress and performance changes', () => {
+	it('resumes saved batches after stopping and includes unchanged notes in progress', async () => {
+		const { MODELS, INDEX_FORMAT_VERSION } = await import('@semanticatlas/core');
+		const settings = { ...DEFAULT_SETTINGS.index, enabled: true, onMobile: true };
+		const spec = MODELS[settings.model as keyof typeof MODELS];
+		const files = Array.from({ length: 6 }, (_, i) => Object.assign(new TFile(), {
+			path: `${i}.md`, basename: String(i), extension: 'md', parent: null, stat: { ctime: 1, mtime: 1 },
+		}));
+		const records = new Map<string, NoteRecord>();
+		const store = {
+			meta: async () => ({ formatVersion: INDEX_FORMAT_VERSION, modelId: spec.id, settingsHash: settingsHash(settings, spec.assets.weights.sha256) }),
+			allNotes: async () => [...records.values()], hashes: async () => new Map([...records].map(([id, record]) => [id, record.hash])),
+			putNotes: async (items: NoteRecord[]) => { for (const item of items) records.set(item.id, item); },
+			deleteNotes: async (ids: string[]) => { for (const id of ids) records.delete(id); },
+			clear: vi.fn(), close: vi.fn(),
+		};
+		mocks.indexStore.mockResolvedValue(store);
+		mocks.modelStore.mockResolvedValue({
+			listFiles: async () => Object.values(spec.assets).map((asset) => ({ sha256: asset.sha256 })),
+			getFile: async () => new Uint8Array([0]), close: vi.fn(),
+		});
+		const app = {
+			vault: {
+				configDir: '.obsidian', getMarkdownFiles: () => files, getFileByPath: (path: string) => files.find((file) => file.path === path) ?? null,
+				cachedRead: async (file: TFile) => `Public note ${file.path}`, adapter: { exists: async () => false },
+			},
+			metadataCache: { getFileCache: () => null }, workspace: { getActiveFile: () => null }, loadLocalStorage: () => 'vault',
+		} as unknown as App;
+		let release!: () => void;
+		const gate = new Promise<void>((resolve) => { release = resolve; });
+		let calls = 0;
+		mocks.embedNotes.mockReset().mockImplementation(async (inputs: NoteInput[], onNote: (note: EmbeddedNote) => void) => {
+			if (++calls === 2) await gate;
+			for (const input of inputs) onNote({ id: input.id, vector: vector(1, 0), chunks: [], truncatedChunks: 0 });
+		});
+		vi.stubGlobal('Worker', class {});
+		const first = new IndexingService(app, () => settings, logger);
+		const second = new IndexingService(app, () => settings, logger);
+		try {
+			await first.start();
+			await vi.waitFor(() => expect(mocks.embedNotes).toHaveBeenCalledTimes(2));
+			expect(records.size).toBe(4);
+			await first.stop();
+			release();
+			await vi.waitFor(() => expect(first.getState().indexedNotes).toBe(4));
+			mocks.embedNotes.mockClear();
+			const seen: { done: number; total: number }[] = [];
+			second.onChange((state) => { if (state.phase === 'indexing') seen.push({ done: state.done, total: state.total }); });
+			await second.start();
+			await vi.waitFor(() => expect(second.getState().phase).toBe('ready'));
+			expect(mocks.embedNotes).toHaveBeenCalledTimes(1);
+			const inputs = mocks.embedNotes.mock.calls[0]![0] as NoteInput[];
+			expect(inputs.map((input) => input.id)).toEqual(['4.md', '5.md']);
+			expect(seen).toContainEqual({ done: 4, total: 6 });
+			expect(records.size).toBe(6);
+			expect(store.clear).not.toHaveBeenCalled();
+		} finally {
+			release();
+			await first.stop();
+			await second.stop();
+			mocks.embedNotes.mockReset();
+			vi.unstubAllGlobals();
+		}
+	});
+
 	it('counts distinct queued notes and defers a preset restart until the active batch finishes', async () => {
 		const { MODELS, INDEX_FORMAT_VERSION } = await import('@semanticatlas/core');
 		const settings = { ...DEFAULT_SETTINGS.index, enabled: true, onMobile: true };

@@ -1,6 +1,14 @@
 import type { Translate } from '../i18n';
 import type { IndexState } from '../indexing/service';
 
+export function formatIndexRate(rate: number | null, t: Translate): string {
+	if (rate === null || !Number.isFinite(rate) || rate <= 0) return '';
+	const [value, key] = rate >= 1 ? [rate, 'index.rate.second'] as const
+		: rate >= 1 / 60 ? [rate * 60, 'index.rate.minute'] as const
+			: [rate * 3600, 'index.rate.hour'] as const;
+	return t(key, { value: value.toLocaleString(undefined, { maximumSignificantDigits: 2 }) });
+}
+
 export class IndexProgress {
 	private readonly spinner: HTMLElement;
 	private readonly text: HTMLElement;
@@ -19,7 +27,7 @@ export class IndexProgress {
 	}
 
 	update(state: IndexState): void {
-		const { phase, done, total, bytesDone, bytesTotal, message } = state;
+		const { phase, done, total, bytesDone, bytesTotal, message, ratePerSecond } = state;
 		const active = phase === 'loading' || phase === 'scanning' || phase === 'downloading' || phase === 'indexing';
 		this.root.hidden = !active && phase !== 'paused' && phase !== 'error';
 		this.spinner.hidden = !active;
@@ -29,14 +37,16 @@ export class IndexProgress {
 					: phase === 'loading' ? this.t('index.statusLoading')
 						: phase === 'paused' ? this.t('index.statusPaused', { done, total })
 							: phase === 'error' ? this.t('index.error', { message }) : '';
-		this.text.textContent = label;
-		this.root.title = label;
+		const rate = phase === 'indexing' || phase === 'paused' ? formatIndexRate(ratePerSecond, this.t) : '';
+		const description = rate ? `${label} — ${rate}` : label;
+		this.text.textContent = description;
+		this.root.title = description;
 		const maximum = phase === 'downloading' ? bytesTotal : phase === 'indexing' || phase === 'paused' ? total : 0;
 		this.progress.hidden = maximum <= 0;
 		if (maximum > 0) {
 			this.progress.max = maximum;
 			this.progress.value = Math.max(0, Math.min(maximum, phase === 'downloading' ? bytesDone : done));
-			this.progress.setAttribute('aria-label', label);
+			this.progress.setAttribute('aria-label', description);
 		} else {
 			this.progress.removeAttribute('value');
 			this.progress.removeAttribute('aria-label');
