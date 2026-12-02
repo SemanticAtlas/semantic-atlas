@@ -27,7 +27,7 @@ export class IndexProgress {
 	}
 
 	update(state: IndexState): void {
-		const { phase, done, total, bytesDone, bytesTotal, message, ratePerSecond } = state;
+		const { phase, done, total, bytesDone, bytesTotal, message, ratePerSecond, batch } = state;
 		const active = phase === 'loading' || phase === 'scanning' || phase === 'downloading' || phase === 'indexing';
 		this.root.hidden = !active && phase !== 'paused' && phase !== 'error';
 		this.spinner.hidden = !active;
@@ -38,7 +38,10 @@ export class IndexProgress {
 						: phase === 'paused' ? this.t('index.statusPaused', { done, total })
 							: phase === 'error' ? this.t('index.error', { message }) : '';
 		const rate = phase === 'indexing' || phase === 'paused' ? formatIndexRate(ratePerSecond, this.t) : '';
-		const description = rate ? `${label} — ${rate}` : label;
+		const average = rate ? this.t('index.rate.average', { rate }) : '';
+		const pending = (phase === 'indexing' || phase === 'paused') && batch && batch.total > 0
+			? this.t('index.batch', { processed: batch.processed, total: batch.total }) : '';
+		const description = [label, average, pending].filter(Boolean).join(' — ');
 		this.text.textContent = description;
 		this.root.title = description;
 		const maximum = phase === 'downloading' ? bytesTotal : phase === 'indexing' || phase === 'paused' ? total : 0;

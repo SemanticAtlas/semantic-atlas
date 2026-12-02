@@ -318,7 +318,9 @@ export class SemanticAtlasSettingTab extends PluginSettingTab {
 					: s.phase === 'error' ? t('state.error', { message: s.message })
 						: s.phase === 'snapshot' ? t('state.snapshot', { notes: s.indexedNotes, date: s.message })
 							: t(`state.${s.phase}`);
-			stateSetting.setDesc(stateText);
+			const model = ['scanning', 'indexing', 'paused', 'ready'].includes(s.phase)
+				? ` ${t('index.effectiveModel', { model: plugin.index.model.id })}` : '';
+			stateSetting.setDesc(stateText + model);
 			progress.update(s);
 		};
 		showState(plugin.index.getState());

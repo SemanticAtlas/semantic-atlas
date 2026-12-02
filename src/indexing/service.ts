@@ -44,6 +44,7 @@ import { readSnapshot, writeSnapshotFiles } from './snapshot-io';
 import { LanguageCentring, detectLanguage, type Lang } from '@semanticatlas/core';
 import type { IndexSettings } from '../settings/schema';
 import { isExcluded, planWork, settingsHash } from './plan';
+import { discoverIndexVariants, openCompatibleIndex, readIndexVariants } from './index-variants';
 import { passageResults } from './passage-results';
 import { bestPassage, closestPassages } from './passage-matching';
 import { CHUNK_SEPARATOR, rankHybrid } from './hybrid-ranking';
@@ -68,11 +69,14 @@ export interface IndexState {
 	indexedNotes: number;
 	/** Successfully stored notes per second of active batch work, or null until measurable. */
 	ratePerSecond: number | null;
+	/** Results received from the worker in the current batch, not yet committed. */
+	batch?: { processed: number; total: number } | null;
 }
 
 const VAULT_KEY = 'semantic-atlas-vault-key';
 const CLIPSTRAL_KEY = 'semantic-atlas-clipstral';
 const HISTORY_KEY = 'semantic-atlas-index-history';
+const VARIANTS_KEY = 'semantic-atlas-index-variants';
 const BATCH = 4;
 
 /** Obsidian's requestUrl with an HTTP Range header (requestUrl follows redirects). */
@@ -121,6 +125,8 @@ export class IndexingService {
 	private readOnly = false;
 	private shareTimer: number | null = null;
 	private performanceRestartPending = false;
+	private configurationRestartPending = false;
+	private runSettings: IndexSettings | null = null;
 	private performanceRestartTimer: number | null = null;
 
 	constructor(
@@ -160,6 +166,13 @@ export class IndexingService {
 		this.state = { ...this.state, ...patch, indexedNotes: this.raw.size };
 		for (const l of this.listeners) l(this.getState());
 		if (this.state.phase === 'ready') this.schedulePerformanceRestart();
+		if (this.configurationRestartPending && !this.running && ['off', 'no-model', 'snapshot', 'error', 'ready'].includes(this.state.phase)) {
+			queueMicrotask(() => {
+				if (!this.configurationRestartPending || this.running || this.stopped) return;
+				this.configurationRestartPending = false;
+				void this.start();
+			});
+		}
 	}
 
 	/** Apply a changed thread preset after the current pass, without interrupting an active batch. */
@@ -179,6 +192,17 @@ export class IndexingService {
 			void this.start();
 		}, 0);
 	}
+
+	/** Apply a synced indexing configuration after the current batch finishes. */
+	restartForConfiguration(): void {
+		if (this.running || this.state.phase === 'loading' || this.state.phase === 'scanning') {
+			this.configurationRestartPending = true;
+			return;
+		}
+		void this.start();
+	}
+
+	private activeSettings(): IndexSettings { return this.runSettings ?? this.settings(); }
 
 	/** True when this device should index (desktop, or mobile when allowed). */
 	allowedHere(): boolean {
@@ -254,6 +278,8 @@ export class IndexingService {
 		await stopping;
 		if (generation !== this.generation) return;
 		this.stopped = false;
+		const settings = this.settings();
+		this.runSettings = { ...settings, excludeFolders: [...settings.excludeFolders], excludeTags: [...settings.excludeTags] };
 		if (!this.allowedHere()) {
 			const loaded = await this.loadSnapshot(generation);
 			if (generation === this.generation && !loaded) this.set({ phase: 'off', message: '' });
@@ -293,6 +319,9 @@ export class IndexingService {
 		this.generation++;
 		this.stopped = true;
 		this.performanceRestartPending = false;
+		this.configurationRestartPending = false;
+		this.running = false;
+		this.runSettings = null;
 		if (this.performanceRestartTimer !== null) window.clearTimeout(this.performanceRestartTimer);
 		this.performanceRestartTimer = null;
 		this.readOnly = false;
@@ -333,7 +362,11 @@ export class IndexingService {
 	/** Deletes the index of this vault and, if asked, the downloaded model. */
 	async clearAll(models: boolean): Promise<void> {
 		await this.stop();
-		await deleteAllData(this.vaultKey(), indexedDB, { models });
+		const vaultKey = this.vaultKey();
+		const variants = await discoverIndexVariants(indexedDB, vaultKey, this.app.loadLocalStorage(VARIANTS_KEY));
+		for (const variant of variants) await deleteAllData(`${vaultKey}/${variant}`, indexedDB, { models: false });
+		await deleteAllData(vaultKey, indexedDB, { models });
+		this.app.saveLocalStorage(VARIANTS_KEY, []);
 		try { this.app.saveLocalStorage(HISTORY_KEY, null); this.history = null; }
 		catch (error) { this.log.warn('could not clear indexing statistics', error); }
 		if (models) this.app.saveLocalStorage(CLIPSTRAL_KEY, null);
@@ -417,7 +450,7 @@ export class IndexingService {
 
 	private async loadModel(generation: number): Promise<void> {
 		this.set({ phase: 'loading', message: '' });
-		const s = this.settings();
+		const s = this.activeSettings();
 		const config = {
 			prefix: this.spec.prefix,
 			chunk: { maxTokens: s.maxChunkTokens, overlapTokens: s.overlapTokens, minTokens: s.minTokens, excludeKinds: s.includeCode ? (['query'] as const) : (['code', 'query'] as const) },
@@ -478,22 +511,16 @@ export class IndexingService {
 	}
 
 	private async loadIndex(generation: number): Promise<void> {
-		const store = await openIndexStore(this.vaultKey());
-		if (generation !== this.generation) {
-			store.close();
-			return;
-		}
+		const hash = settingsHash(this.activeSettings(), this.spec.assets.weights.sha256);
+		const store = await openCompatibleIndex(this.vaultKey(), {
+			formatVersion: INDEX_FORMAT_VERSION, modelId: this.spec.id,
+			modelSha256: this.spec.assets.weights.sha256, settingsHash: hash,
+		}, openIndexStore, (variant) => {
+			const variants = readIndexVariants(this.app.loadLocalStorage(VARIANTS_KEY));
+			if (!variants.includes(variant)) this.app.saveLocalStorage(VARIANTS_KEY, [...variants, variant]);
+		}, () => generation !== this.generation);
+		if (!store) return;
 		this.store = store;
-		const meta = await store.meta();
-		if (generation !== this.generation) return;
-		const hash = settingsHash(this.settings(), this.spec.assets.weights.sha256);
-		if (!meta || meta.formatVersion !== INDEX_FORMAT_VERSION || meta.modelId !== this.spec.id || meta.settingsHash !== hash) {
-			if (meta) this.log.debug('semantic index: format, model or settings changed, rebuilding');
-			await store.clear();
-			if (generation !== this.generation) return;
-			await store.setMeta({ formatVersion: INDEX_FORMAT_VERSION, modelId: this.spec.id, modelSha256: this.spec.assets.weights.sha256, settingsHash: hash });
-		}
-		if (generation !== this.generation) return;
 		const notes = await store.allNotes();
 		if (generation !== this.generation) return;
 		for (const r of notes) this.addToMemory(r);
@@ -568,7 +595,7 @@ export class IndexingService {
 	}
 
 	private eligible(file: TFile): boolean {
-		return file.extension === 'md' && !isExcluded(file.path, this.tagsOf(file), this.settings(), this.app.vault.configDir);
+		return file.extension === 'md' && !isExcluded(file.path, this.tagsOf(file), this.activeSettings(), this.app.vault.configDir);
 	}
 
 	private async readNote(file: TFile): Promise<{ input: NoteInput; hash: string; content: string }> {
@@ -586,31 +613,37 @@ export class IndexingService {
 			},
 			content,
 			cache,
-			{ dateProperty: this.settings().dateProperty },
+			{ dateProperty: this.activeSettings().dateProperty },
 		);
-		const hash = await sha256Hex(new TextEncoder().encode(`${settingsHash(this.settings(), this.spec.assets.weights.sha256)}\u0000${file.path}\u0000${content}`));
+		const hash = await sha256Hex(new TextEncoder().encode(`${settingsHash(this.activeSettings(), this.spec.assets.weights.sha256)}\u0000${file.path}\u0000${content}`));
 		return { input, hash, content };
 	}
 
 	/** Compares the vault with the index and embeds what changed. */
 	async reindexAll(): Promise<void> {
 		if (!this.store || !this.client) return;
+		const generation = this.generation;
+		const store = this.store;
 		try {
 			this.rate.reset();
-			this.set({ phase: 'scanning', done: 0, total: 0, ratePerSecond: null });
+			this.set({ phase: 'scanning', done: 0, total: 0, ratePerSecond: null, batch: null });
 			const files = this.app.vault.getMarkdownFiles().filter((f) => this.eligible(f));
 			const facts: { id: string; hash: string; mtime: number }[] = [];
 			for (const file of files) {
-				if (this.stopped) return;
+				if (this.stopped || generation !== this.generation) return;
 				const { hash, content } = await this.readNote(file);
+				if (generation !== this.generation) return;
 				facts.push({ id: file.path, hash, mtime: file.stat.mtime });
 				const text = cleanMarkdown(content);
 				this.textIndex.set(file.path, file.basename, text);
 				this.setLang(file.path, file.basename, text);
 			}
-			const plan = planWork(await this.store.hashes(), facts, this.app.workspace.getActiveFile()?.path ?? null);
+			const hashes = await store.hashes();
+			if (generation !== this.generation) return;
+			const plan = planWork(hashes, facts, this.app.workspace.getActiveFile()?.path ?? null);
 			if (plan.toDelete.length > 0) {
-				await this.store.deleteNotes(plan.toDelete);
+				await store.deleteNotes(plan.toDelete);
+				if (generation !== this.generation) return;
 				for (const id of plan.toDelete) this.removeFromMemory(id);
 			}
 			this.log.debug(`semantic index: ${plan.toEmbed.length} to embed, ${plan.unchanged} unchanged, ${plan.toDelete.length} removed`);
@@ -618,7 +651,7 @@ export class IndexingService {
 			this.set({ done: plan.unchanged, total: plan.unchanged + this.pending.size });
 			await this.drain();
 		} catch (error) {
-			this.fail(error);
+			if (generation === this.generation && !this.stopped) this.fail(error);
 		}
 	}
 
@@ -646,8 +679,11 @@ export class IndexingService {
 	private async drain(): Promise<void> {
 		if (this.running || !this.client || !this.store) return;
 		this.running = true;
+		const generation = this.generation;
+		const client = this.client;
+		const store = this.store;
 		try {
-			while (this.pending.size > 0 && !this.paused && !this.stopped) {
+			while (this.pending.size > 0 && !this.paused && !this.stopped && generation === this.generation && !this.configurationRestartPending) {
 				this.set({ phase: 'indexing' });
 				const batchStartedAt = Date.now();
 				const batchStart = performance.now();
@@ -658,27 +694,40 @@ export class IndexingService {
 					const file = this.app.vault.getFileByPath(id);
 					if (!(file instanceof TFile) || !this.eligible(file)) {
 						await this.remove(id);
+						if (generation !== this.generation) return;
 						continue;
 					}
 					const read = await this.readNote(file);
+					if (generation !== this.generation) return;
 					inputs.push({ ...read, title: file.basename });
 				}
 				const records: NoteRecord[] = [];
 				const byId = new Map(inputs.map((i) => [i.input.id, i]));
-				await this.client.embedNotes(
+				const processed = new Set<string>();
+				const noteProcessed = (id: string): void => {
+					if (generation !== this.generation || !byId.has(id) || processed.has(id)) return;
+					processed.add(id);
+					this.set({ batch: { processed: processed.size, total: inputs.length } });
+				};
+				this.set({ batch: inputs.length ? { processed: 0, total: inputs.length } : null });
+				await client.embedNotes(
 					inputs.map((i) => i.input),
 					(note: EmbeddedNote) => {
 						const source = byId.get(note.id);
-						if (!source) return;
+						if (generation !== this.generation || !source) return;
 						records.push({ id: note.id, hash: source.hash, title: source.title, vector: note.vector, chunks: note.chunks, lang: detectLanguage(`${source.title} ${cleanMarkdown(source.content)}`) });
 						if (note.truncatedChunks > 0) this.log.warn(`${note.id}: ${note.truncatedChunks} passage(s) cut to the model's limit`);
+						noteProcessed(note.id);
 					},
 					(noteId, message) => {
+						if (generation !== this.generation) return;
 						this.log.error(`semantic index: ${noteId}: ${message}`);
+						noteProcessed(noteId);
 					},
 				);
-				if (this.stopped || !this.store) return;
-				await this.store.putNotes(records);
+				if (this.stopped || generation !== this.generation) return;
+				await store.putNotes(records);
+				if (generation !== this.generation) return;
 				for (const r of records) {
 					this.langs.set(r.id, r.lang ?? null);
 					this.addToMemory(r);
@@ -688,18 +737,24 @@ export class IndexingService {
 				const activeMs = performance.now() - batchStart;
 				this.rate.record(records.length, activeMs);
 				this.getHistory().record(this.spec.id, records.length, Math.max(0, inputs.length - records.length), activeMs, this.raw.size, batchStartedAt);
-				this.set({ done: this.state.done + batch.length, ratePerSecond: this.rate.perSecond() });
+				this.set({ done: this.state.done + batch.length, ratePerSecond: this.rate.perSecond(), batch: null });
 			}
-			if (!this.stopped) {
+			if (!this.stopped && generation === this.generation && !this.configurationRestartPending) {
 				const phase = this.paused && this.pending.size > 0 ? 'paused' : 'ready';
 				if (phase === 'ready') this.history?.finish('completed');
 				this.set({ phase });
 				if (phase === 'ready') this.scheduleShare();
 			}
 		} catch (error) {
-			if (!this.stopped) this.fail(error);
+			if (!this.stopped && generation === this.generation) this.fail(error);
 		} finally {
-			this.running = false;
+			if (generation === this.generation) {
+				this.running = false;
+				if (this.configurationRestartPending && !this.stopped) {
+					this.configurationRestartPending = false;
+					void this.start();
+				}
+			}
 		}
 	}
 
@@ -893,7 +948,7 @@ export class IndexingService {
 		if (!this.store || this.readOnly) return 0;
 		const records = await this.store.allNotes();
 		const files = encodeSnapshot(
-			{ format: 1, modelId: this.spec.id, modelSha256: this.spec.assets.weights.sha256, settingsHash: settingsHash(this.settings(), this.spec.assets.weights.sha256), dims: this.spec.dims, createdAt: Date.now() },
+			{ format: 1, modelId: this.spec.id, modelSha256: this.spec.assets.weights.sha256, settingsHash: settingsHash(this.activeSettings(), this.spec.assets.weights.sha256), dims: this.spec.dims, createdAt: Date.now() },
 			records.map((r) => ({ id: r.id, hash: r.hash, vector: r.vector })),
 		);
 		const folder = normalizePath(this.settings().shareFolder);

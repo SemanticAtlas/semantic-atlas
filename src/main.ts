@@ -6,6 +6,7 @@ import { createLogger, type Logger } from './log';
 import { DEFAULT_SETTINGS, RIBBON_ACTIONS, migrateSettings, type RibbonAction, type SemanticAtlasSettings } from './settings/schema';
 import { SemanticAtlasSettingTab } from './settings/tab';
 import { IndexingService, type IndexState } from './indexing/service';
+import { indexingConfiguration } from './indexing/plan';
 import { AnalysisService } from './analysis/service';
 import { LandscapeView, VIEW_TYPE_LANDSCAPE } from './views/landscape';
 import { ExplorerLeafView, VIEW_TYPE_EXPLORER } from './views/explorer';
@@ -670,11 +671,13 @@ export default class SemanticAtlasPlugin extends Plugin {
 
 	/** Called by Obsidian when data.json changed on disk, for example after a sync. */
 	override async onExternalSettingsChange(): Promise<void> {
+		const previousConfiguration = indexingConfiguration(this.settings.index);
 		const previousCentring = this.settings.index.centring;
 		const device = { mobile: Platform.isMobile, cores: navigator.hardwareConcurrency, sharedMemory: typeof SharedArrayBuffer !== 'undefined' };
 		const previousThreads = performanceDefaults(this.settings.index.performance, this.settings.index.threads, device).threads;
 		await this.loadSettings();
-		if (previousThreads !== performanceDefaults(this.settings.index.performance, this.settings.index.threads, device).threads) this.index.restartForPerformance();
+		if (previousConfiguration !== indexingConfiguration(this.settings.index)) this.index.restartForConfiguration();
+		else if (previousThreads !== performanceDefaults(this.settings.index.performance, this.settings.index.threads, device).threads) this.index.restartForPerformance();
 		if (previousCentring !== this.settings.index.centring) {
 			this.analysis.reset();
 			this.index.centringChanged();

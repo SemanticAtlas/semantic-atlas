@@ -40,3 +40,9 @@ export function planWork(indexed: ReadonlyMap<string, string>, files: readonly {
 export function settingsHash(s: IndexSettings, modelSha256: string): string {
 	return JSON.stringify([modelSha256, s.titleWeight, s.maxChunkTokens, s.overlapTokens, s.minTokens, s.includeCode]);
 }
+
+/** Settings whose external change needs a fresh, internally consistent indexing pass. */
+export function indexingConfiguration(s: IndexSettings): string {
+	return JSON.stringify([s.enabled, s.onMobile, s.model, s.titleWeight, s.maxChunkTokens, s.overlapTokens,
+		s.minTokens, s.includeCode, s.dateProperty, s.excludeFolders, s.excludeTags]);
+}

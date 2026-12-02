@@ -49,6 +49,12 @@ describe('index progress', () => {
 		progress.update({ ...state, phase: 'indexing', done: 3, total: 10, ratePerSecond: 0.5 });
 		expect(text.textContent).toContain('30');
 		expect(bar.attributes.get('aria-label')).toContain('/min');
+		progress.update({ ...state, phase: 'indexing', done: 3, total: 10, ratePerSecond: 0.5, batch: { processed: 1, total: 4 } });
+		expect(text.textContent).toContain('moyenne');
+		expect(text.textContent).toContain('1/4');
+		expect(text.textContent).toContain('en attente');
+		expect(bar.value).toBe(3);
+
 		progress.update({ ...state, phase: 'paused', done: 3, total: 10 });
 		expect(spinner.hidden).toBe(true);
 		expect(text.textContent).toContain('pause');

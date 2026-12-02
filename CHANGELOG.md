@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Defer automatic landscape analysis during active indexing to reduce competition for CPU; manual analysis remains available.
+- Preserve local indexes separately by model and passage configuration, and apply synchronized configuration changes without mixing batches.
+- Clarify that indexing throughput is an average and show notes processed within the current, not-yet-saved batch.
 - Keep the mobile map height stable when a selected note opens its details.
 - Move the 3D navigation widget choice to the map toolbar and add a per-view off option.
 - Combine the landscape map and explorer in Landscape → Map, with 2D/3D, shared title filtering, axis colours, projections, physics and explorer controls. Existing explorer commands open the unified map.

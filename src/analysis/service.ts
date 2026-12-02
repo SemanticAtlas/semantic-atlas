@@ -58,8 +58,10 @@ export class AnalysisService {
 	private current: AnalysisResult | null = null;
 	private readonly listeners = new Set<(s: AnalysisState) => void>();
 	private timer: number | null = null;
+	private timerAutomatic = false;
 	private running = false;
 	private again = false;
+	private manualRequested = false;
 	private stopped = false;
 	private analysedRevision = -1;
 	private client: AnalysisClient | null = null;
@@ -94,27 +96,43 @@ export class AnalysisService {
 		for (const l of this.listeners) l(this.state);
 	}
 
-	/** Called whenever the index changes: schedules a run once it is ready and has changed. */
-	indexChanged(): void {
-		const { index } = this.deps;
-		if (this.stopped || !index.isReady() || index.revision() === this.analysedRevision) return;
-		this.schedule(this.current ? CHANGE_DELAY : FIRST_DELAY);
+	private automaticAnalysisAllowed(): boolean {
+		const { phase, batch } = this.deps.index.getState();
+		return phase === 'ready' || phase === 'snapshot' || (phase === 'paused' && !batch);
 	}
 
-	schedule(delay: number): void {
+	/** Automatic analysis waits until the active indexing pass is no longer running. */
+	indexChanged(): void {
+		const { index } = this.deps;
+		if (this.stopped || !index.isReady() || !this.automaticAnalysisAllowed()) {
+			if (this.timer !== null && this.timerAutomatic) {
+				window.clearTimeout(this.timer);
+				this.timer = null;
+			}
+			return;
+		}
+		if (index.revision() === this.analysedRevision || (this.timer !== null && !this.timerAutomatic)) return;
+		this.schedule(this.current ? CHANGE_DELAY : FIRST_DELAY, true);
+	}
+
+	/** Explicitly scheduled requests remain available while indexing. */
+	schedule(delay: number, automatic = false): void {
 		if (this.timer !== null) window.clearTimeout(this.timer);
+		this.timerAutomatic = automatic;
 		if (this.state.phase !== 'running') this.set({ phase: 'waiting' });
 		this.timer = window.setTimeout(() => {
 			this.timer = null;
-			void this.run();
+			if (automatic && !this.automaticAnalysisAllowed()) return;
+			void this.run(automatic);
 		}, delay);
 	}
 
 	/** Runs now (or right after the current run). */
-	async run(): Promise<void> {
+	async run(automatic = false): Promise<void> {
 		if (this.stopped) return;
 		if (this.running) {
 			this.again = true;
+			if (!automatic) this.manualRequested = true;
 			return;
 		}
 		const { index, log } = this.deps;
@@ -123,6 +141,8 @@ export class AnalysisService {
 		this.set({ phase: 'running', message: '' });
 		try {
 			do {
+				if (this.manualRequested) { automatic = false; this.manualRequested = false; }
+				if (automatic && !this.automaticAnalysisAllowed()) { this.set({ phase: 'waiting' }); return; }
 				this.again = false;
 				const revision = index.revision();
 				const { result, ms } = await this.analyse();

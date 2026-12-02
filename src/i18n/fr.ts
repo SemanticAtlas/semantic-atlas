@@ -81,6 +81,9 @@ export const fr: Record<MessageKey, string> = {
 	'settings.readOnly':
 		'Ces réglages ont été enregistrés par une version plus récente de cette extension. Ils sont utilisés tels quels et ne seront pas modifiés tant que vous ne mettez pas à jour.',
 	'commands.openGraph': 'Ouvrir le graphe des liens',
+	'index.effectiveModel': 'Modèle de l’index actif : {model}.',
+	'index.rate.average': 'moyenne {rate}',
+	'index.batch': 'lot courant : {processed}/{total} traitées, en attente d’enregistrement',
 	'index.rate.second': '{value} notes/s',
 	'index.rate.minute': '{value} notes/min',
 	'index.rate.hour': '{value} notes/h',

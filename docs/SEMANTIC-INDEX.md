@@ -12,7 +12,7 @@ Nothing is downloaded before you click. The model is never updated silently: a n
 
 ## Choose the model
 
-The setting **Embedding model** offers the two built-in models below and an experimental local Clipstral backend on desktop. Changing the model indexes the vault again. Built-in model files stay on the device until you clear the data of the plugin.
+The setting **Embedding model** offers the two built-in models below and an experimental local Clipstral backend on desktop. A model or passage configuration gets its own local index. The first use requires indexing; switching back reuses the saved compatible index and updates changed notes. Built-in model files stay on the device until you clear the data of the plugin.
 
 | Model | Download | 516 notes, 3 threads (computer) | 1 thread | Memory | Where |
 |---|--:|--:|--:|--:|---|
@@ -37,9 +37,9 @@ On a phone or tablet, Qwen3 and Clipstral are not offered and granite is used fo
 
 ## Progress and performance
 
-The desktop status bar and the Semantic Atlas ribbon icon show activity while loading the model, checking notes or indexing. The plugin settings, related notes, semantic search, landscape and explorer also show progress, including on mobile: once checking finishes, the bar includes notes already up to date as well as notes processed in this pass. Once measurable, the rate shows successfully stored notes per second, minute or hour, averaged over active batch work; time paused or between batches is excluded. Download progress uses bytes; checking notes has an indeterminate indicator. The animation respects reduced-motion preferences.
+The desktop status bar and the Semantic Atlas ribbon icon show activity while loading the model, checking notes or indexing. The plugin settings, related notes, semantic search, landscape and explorer also show progress, including on mobile: once checking finishes, the bar includes notes already up to date as well as notes processed in this pass. Once measurable, the rate shows successfully stored notes per second, minute or hour, averaged over active batch work; time paused or between batches is excluded. It is an average, not a live estimate. The settings also show the model actually used by the active index, which may temporarily differ from a newly synchronized choice. The current batch shows how many notes the worker has processed but not yet saved; the main count advances only after the batch is stored. One long note can take much longer than the average. Download progress uses bytes; checking notes has an indeterminate indicator. The animation respects reduced-motion preferences.
 
-The local index is saved in IndexedDB as each batch completes. After restarting Obsidian, the plugin checks note content and resumes with changed or unfinished notes; the interrupted batch can be repeated. A changed model or passage settings, cleared local data or browser storage eviction requires rebuilding. Checking all notes can take time even when they do not need embedding.
+The local index is saved in IndexedDB as each batch completes. After restarting Obsidian, the plugin checks note content and resumes with changed or unfinished notes; the interrupted batch can be repeated. A model or passage configuration not previously indexed, cleared local data or browser storage eviction requires rebuilding. Existing indexes for other configurations are preserved and reused when compatible. Checking all notes can take time even when they do not need embedding.
 
 **Performance preset** in the plugin settings chooses resource defaults for this device. Automatic estimates from the number of logical CPU cores (not a speed, GPU or memory benchmark): mobile and computers with at most two logical cores use Economy; other computers use Balanced. Unknown CPU counts use a conservative four-core assumption. You can choose a different preset:
 
@@ -141,7 +141,7 @@ The score is the cosine similarity between notes. It ranks the results of one no
 - **Incremental**: notes are re-indexed when their content changes (content hash, two seconds after the last change), renamed or deleted. The active note goes first, then the most recently modified.
 - **Languages**: multilingual models put notes of one language closer together whatever their topic. By default, each note's language (French or English) is guessed from its common words, and vectors are centred on the mean of the notes of their language before related notes, search, the landscape and the explorer; queries and axes too. This heuristic may misclassify other languages: turn off **French and English centring** to use raw vectors instead. It applies to shared snapshots too; the stored vectors are unchanged and no notes are embedded again. Keyword search still uses French and English stop words. Measured on the 479 French/English Wikipedia notes of the test vault: topic purity of the 10 closest notes 0.663 → 0.687, notes in the other language among them 46 % → 52 %.
 - **Search**: passages by meaning and words (BM25, accents folded, French and English stop words), merged by rank (reciprocal rank fusion).
-- **Storage**: vectors are kept in IndexedDB on this device. They are not in your vault and not synced. Changing the passage length, the title weight or the code-block option rebuilds the index.
+- **Storage**: vectors are kept in IndexedDB on this device. They are not in your vault and not synced. A new passage length, title weight or code-block option uses a separate index; compatible older indexes remain available. **Clear all data of the plugin** removes all local index variants for the vault.
 
 ## Measured
 

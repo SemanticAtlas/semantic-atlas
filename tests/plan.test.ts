@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isExcluded, planWork, settingsHash } from '../src/indexing/plan';
+import { indexingConfiguration, isExcluded, planWork, settingsHash } from '../src/indexing/plan';
 import { DEFAULT_INDEX_SETTINGS } from '../src/settings/schema';
 
 describe('isExcluded', () => {
@@ -50,5 +50,16 @@ describe('settingsHash', () => {
 		expect(settingsHash({ ...DEFAULT_INDEX_SETTINGS, titleWeight: 0.5 }, 'model-sha')).not.toBe(base);
 		expect(settingsHash(DEFAULT_INDEX_SETTINGS, 'other-model')).not.toBe(base);
 		expect(settingsHash({ ...DEFAULT_INDEX_SETTINGS, threads: 3, onMobile: true }, 'model-sha')).toBe(base);
+	});
+});
+
+
+describe('external indexing configuration', () => {
+	it('detects changes affecting indexed notes while ignoring display and throughput settings', () => {
+		const base = indexingConfiguration(DEFAULT_INDEX_SETTINGS);
+		expect(indexingConfiguration({ ...DEFAULT_INDEX_SETTINGS, model: 'other-model' })).not.toBe(base);
+		expect(indexingConfiguration({ ...DEFAULT_INDEX_SETTINGS, maxChunkTokens: 128 })).not.toBe(base);
+		expect(indexingConfiguration({ ...DEFAULT_INDEX_SETTINGS, excludeFolders: ['Archive'] })).not.toBe(base);
+		expect(indexingConfiguration({ ...DEFAULT_INDEX_SETTINGS, centring: false, threads: 2, share: true })).toBe(base);
 	});
 });
