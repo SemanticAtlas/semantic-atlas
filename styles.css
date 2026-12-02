@@ -1321,3 +1321,18 @@
 	z-index: 1;
 	pointer-events: none;
 }
+
+/* Related-note filters take their own row in narrow sidebars. */
+.semantic-atlas-related-filters {
+	flex-basis: 100%;
+}
+.semantic-atlas-toolbar .semantic-atlas-related-filters label {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	margin-block: var(--size-4-2);
+}
+.semantic-atlas-related-filters textarea {
+	width: 100%;
+	resize: vertical;
+}

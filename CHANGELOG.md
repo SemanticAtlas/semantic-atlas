@@ -29,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Filter related notes by included or excluded paths and frontmatter properties before ranking.
+
 - Open the interest-axis settings directly from the empty Structure and Axes views and refresh the landscape after axis changes.
 
 - Ask about the active note from its header or context menu, optionally search the web, and review proposed note changes.

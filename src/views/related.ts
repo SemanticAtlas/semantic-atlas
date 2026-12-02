@@ -3,18 +3,23 @@ import type SemanticAtlasPlugin from '../main';
 import type { IndexState, NoteHit } from '../indexing/service';
 import { selectRelatedHits, setRelatedPreference, type RelatedPreferenceKind } from '../indexing/related-preferences';
 import { IndexProgress } from './index-progress';
+import { compileRelatedFilters, matchesRelatedFilters, type RelatedFilters } from '../indexing/related-filters';
 
 export const VIEW_TYPE_RELATED = 'semantic-atlas-related';
 
 interface RelatedState extends Record<string, unknown> {
 	hideLinked: boolean;
+	filters: RelatedFilters;
 }
 
 const RESULTS = 15;
+const EMPTY_FILTERS: RelatedFilters = { includePaths: '', excludePaths: '', includeProperties: '', excludeProperties: '' };
 
 /** Notes closest by meaning to the active note, with the passage that makes them close. */
 export class RelatedNotesView extends ItemView {
-	private state: RelatedState = { hideLinked: false };
+	private state: RelatedState = { hideLinked: false, filters: { ...EMPTY_FILTERS } };
+	private filtersOpen = false;
+	private filterTimer: number | null = null;
 	private paused = false;
 	private current: string | null = null;
 	private textSource: { text: string; vector: Float32Array; model: string } | null = null;
@@ -52,6 +57,10 @@ export class RelatedNotesView extends ItemView {
 			const saved = state as Partial<RelatedState>;
 			this.state = {
 				hideLinked: typeof saved.hideLinked === 'boolean' ? saved.hideLinked : this.state.hideLinked,
+				filters: Object.fromEntries(Object.keys(EMPTY_FILTERS).map((key) => {
+					const value = saved.filters && typeof saved.filters === 'object' ? saved.filters[key as keyof RelatedFilters] : '';
+					return [key, typeof value === 'string' ? value.slice(0, 4000) : ''];
+				})) as unknown as RelatedFilters,
 			};
 		}
 		await super.setState(state, result);
@@ -80,6 +89,9 @@ export class RelatedNotesView extends ItemView {
 		);
 		this.registerEvent(this.app.vault.on('rename', (file, oldPath) => this.moveCurrent(oldPath, file.path)));
 		this.registerEvent(this.app.vault.on('delete', (file) => this.moveCurrent(file.path, null)));
+		this.registerEvent(this.app.metadataCache.on('changed', () => {
+			if (this.state.filters.includeProperties.trim() || this.state.filters.excludeProperties.trim()) this.scheduleRender();
+		}));
 		let lastPhase = this.plugin.index.getState().phase;
 		let lastIndexed = this.current ? this.plugin.index.hasNote(this.current) : false;
 		this.register(
@@ -106,6 +118,7 @@ export class RelatedNotesView extends ItemView {
 		this.sourceTicket++;
 		this.renderTicket++;
 		if (this.refreshTimer !== null) window.clearTimeout(this.refreshTimer);
+		if (this.filterTimer !== null) window.clearTimeout(this.filterTimer);
 		this.body = null;
 		this.header = null;
 		await Promise.resolve();
@@ -170,6 +183,23 @@ export class RelatedNotesView extends ItemView {
 			this.app.workspace.requestSaveLayout();
 			void this.render();
 		});
+		const filters = bar.createEl('details', { cls: 'semantic-atlas-related-filters' });
+		filters.open = this.filtersOpen;
+		filters.createEl('summary', { text: t('related.filters') });
+		filters.addEventListener('toggle', () => { this.filtersOpen = filters.open; });
+		filters.createEl('p', { cls: 'semantic-atlas-hint', text: t('related.filtersHelp') });
+		for (const key of ['includePaths', 'excludePaths', 'includeProperties', 'excludeProperties'] as const) {
+			const field = filters.createEl('label');
+			field.createDiv({ text: t(`related.${key}`) });
+			const input = field.createEl('textarea', { attr: { rows: '2', 'aria-label': t(`related.${key}`) } });
+			input.value = this.state.filters[key];
+			input.addEventListener('input', () => {
+				this.state.filters[key] = input.value.slice(0, 4000);
+				this.app.workspace.requestSaveLayout();
+				if (this.filterTimer !== null) window.clearTimeout(this.filterTimer);
+				this.filterTimer = window.setTimeout(() => { this.filterTimer = null; void this.render(); }, 350);
+			});
+		}
 		const pause = bar.createEl('button', { cls: 'clickable-icon' });
 		const showPause = (): void => {
 			pause.empty();
@@ -218,6 +248,15 @@ export class RelatedNotesView extends ItemView {
 	private hits(): NoteHit[] {
 		if (!this.current) return [];
 		const source = this.current;
+		const filters = compileRelatedFilters(this.state.filters);
+		const needsMetadata = filters.includeProperties.length > 0 || filters.excludeProperties.length > 0;
+		const hasFilters = needsMetadata || filters.includePaths.length > 0 || filters.excludePaths.length > 0;
+		const allowed = (id: string): boolean => {
+			const file = needsMetadata ? this.app.vault.getFileByPath(id) : null;
+			const metadata = file ? this.app.metadataCache.getFileCache(file)?.frontmatter : undefined;
+			return matchesRelatedFilters(filters, id, metadata);
+		};
+		const keep = hasFilters ? allowed : undefined;
 		if (this.textSource) {
 			const linked = new Set<string>();
 			if (this.state.hideLinked) {
@@ -225,20 +264,20 @@ export class RelatedNotesView extends ItemView {
 				for (const target of Object.keys(resolved[source] ?? {})) linked.add(target);
 				for (const [other, targets] of Object.entries(resolved)) if (source in targets) linked.add(other);
 			}
-			return this.plugin.index.relatedFromVector(this.textSource.vector, source, RESULTS + linked.size)
+			return this.plugin.index.relatedFromVector(this.textSource.vector, source, RESULTS + linked.size, keep)
 				.filter((hit) => !linked.has(hit.id)).slice(0, RESULTS);
 		}
 		const preferences = this.plugin.settings.relatedPreferences.filter((entry) => entry.source === source);
 		const hidden = new Set(preferences.filter((entry) => entry.kind === 'hidden').map((entry) => entry.target));
 		const pinnedIds = preferences.filter((entry) => entry.kind === 'pinned').map((entry) => entry.target);
-		const pinned = pinnedIds.map((id) => this.plugin.index.relatedPair(source, id)).filter((hit): hit is NoteHit => hit !== null);
+		const pinned = pinnedIds.filter((id) => !keep || keep(id)).map((id) => this.plugin.index.relatedPair(source, id)).filter((hit): hit is NoteHit => hit !== null);
 		const linked = new Set<string>();
 		if (this.state.hideLinked) {
 			const resolved = this.app.metadataCache.resolvedLinks;
 			for (const target of Object.keys(resolved[this.current] ?? {})) linked.add(target);
 			for (const [source, targets] of Object.entries(resolved)) if (this.current in targets) linked.add(source);
 		}
-		const ranked = this.plugin.index.related(source, RESULTS + linked.size + hidden.size + pinned.length);
+		const ranked = this.plugin.index.related(source, RESULTS + linked.size + hidden.size + pinned.length, keep);
 		return selectRelatedHits(ranked, pinned, hidden, linked, RESULTS);
 	}
 

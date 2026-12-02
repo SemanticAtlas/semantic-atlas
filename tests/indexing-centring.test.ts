@@ -43,6 +43,23 @@ const vector = (a: number, b: number): Float32Array => {
 	return result;
 };
 
+describe('related note filtering', () => {
+	it('filters candidates before selecting the top results', async () => {
+		const settings = { ...DEFAULT_SETTINGS.index, centring: false };
+		const files = encodeSnapshot(
+			{ format: 1, modelId: settings.model, modelSha256: 'x', settingsHash: 'x', dims: 384, createdAt: 1 },
+			[{ id: 'source.md', hash: 'x', vector: vector(1, 0) }, { id: 'excluded.md', hash: 'x', vector: vector(0.99, 0.1) }, { id: 'allowed.md', hash: 'x', vector: vector(0.8, 0.6) }],
+		);
+		const texts = new Map(files.map((file) => [`${settings.shareFolder}/${file.name}`, file.text]));
+		const app = { vault: { getMarkdownFiles: () => [], adapter: { exists: async (path: string) => texts.has(path), read: async (path: string) => texts.get(path)! } } } as unknown as App;
+		const service = new IndexingService(app, () => settings, logger);
+		await service.start();
+		expect(service.related('source.md', 1, (id) => id !== 'excluded.md').map((hit) => hit.id)).toEqual(['allowed.md']);
+		expect(service.relatedFromVector(vector(1, 0), 'source.md', 1, (id) => id !== 'excluded.md').map((hit) => hit.id)).toEqual(['allowed.md']);
+		await service.stop();
+	});
+});
+
 describe('centring in a shared index', () => {
 	it('recognises a Clipstral snapshot on mobile without starting a local model', async () => {
 		const settings = { ...DEFAULT_SETTINGS.index, model: CLIPSTRAL_ID };

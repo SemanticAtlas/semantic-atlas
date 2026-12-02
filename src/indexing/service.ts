@@ -776,17 +776,17 @@ export class IndexingService {
 
 
 	/** Notes closest to `id` by meaning. */
-	related(id: string, k: number): NoteHit[] {
+	related(id: string, k: number, keep?: (id: string) => boolean): NoteHit[] {
 		this.ensureCentred();
 		const v = this.noteIndex.get(id);
 		if (!v) return [];
-		return this.relatedFromVector(v, id, k);
+		return this.relatedFromVector(v, id, k, keep);
 	}
 
 	/** Notes closest to a query vector, excluding its originating note when specified. */
-	relatedFromVector(vector: Float32Array, exclude: string | null, k: number): NoteHit[] {
+	relatedFromVector(vector: Float32Array, exclude: string | null, k: number, keep?: (id: string) => boolean): NoteHit[] {
 		this.ensureCentred();
-		return this.noteIndex.search(vector, k, (other) => other !== exclude).map((h) => ({ ...h, passage: bestPassage(h.id, vector, this.chunks, this.centredChunks) }));
+		return this.noteIndex.search(vector, k, (other) => other !== exclude && (!keep || keep(other))).map((h) => ({ ...h, passage: bestPassage(h.id, vector, this.chunks, this.centredChunks) }));
 	}
 
 	/** Similarity and matching passage for an explicitly selected pair of indexed notes. */

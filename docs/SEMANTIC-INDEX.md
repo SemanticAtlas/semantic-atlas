@@ -80,6 +80,7 @@ In **Related notes**:
 
 - drag a title into the editor to insert a link, in your link format;
 - **Hide notes already linked** leaves out the notes linked from or to the active note;
+- **Filters** restricts paths and frontmatter properties before ranking. Enter one path fragment per line: an included path needs one match and any excluded path is rejected. Enter properties as `name` or `name: value`, one per line: all included properties must match and any excluded property rejects the note. Matching ignores case; values match exactly, including an element of a list. A property without a value tests its presence. Property filtering relies on the Obsidian metadata cache. These filters also apply to pinned notes and copied results, and are saved in the workspace layout;
 - pin a result to keep it at the top, or hide it; **Show hidden** restores hidden results for the current note. These choices belong to the pair of notes and are saved in the plugin settings. Pinned results stay visible even when the linked-note filter is enabled;
 - expand **Show note content** to read the full Markdown source without opening it;
 - the copy button copies the list as links;
