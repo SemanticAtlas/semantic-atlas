@@ -13,7 +13,6 @@ import {
 	similarityAtCentile,
 	colourOf,
 	cleanMarkdown,
-	driftStep,
 	sizes,
 	type AnalysisResult,
 	type ExplorerEdge,
@@ -39,7 +38,7 @@ import { SUBMAP_KINDS, SUBMAP_MAX, SUBMAP_MIN, subsetFor, type SubmapKind } from
 import { encodeColours } from '../explorer/encoding';
 import { selectionCanvas, selectionOutline } from '../explorer/export';
 import { CATEGORY_BY, NUMBER_BY, SIZE_BY, sizeValues, type ColourBy, type SizeBy, type VariableContext } from '../explorer/variables';
-import { walkNext } from '../discovery/algorithms';
+import { nextDriftStep } from '../explorer/drift';
 import { EdgeInteraction } from '../explorer/edge-interaction';
 import { SuggestedLinkModal } from './suggested-link-modal';
 import { renderSuggestionsPanel } from './suggestions-panel';
@@ -1311,26 +1310,14 @@ export class ExplorerLeafView extends ItemView {
 		this.drift.timer = null;
 		const result = this.current();
 		if (!result) return;
-		const index = new Map(this.ids.map((id, i) => [id, i]));
-		const visited = new Set(this.drift.path.map((p) => index.get(p.id)!));
-		const current = index.get(this.drift.path[this.drift.path.length - 1]!.id)!;
-		let step = driftStep(current, result.knn, visited);
-		if (this.state.driftStyle === 'adventurous') {
-			const { k, neighbours, similarities } = result.knn;
-			const hits = Array.from({ length: k }, (_, i) => i).flatMap((i) => {
-				const next = neighbours[current * k + i];
-				if (next === undefined || next >= this.ids.length || next === current) return [];
-				return [{ id: String(next), next, similarity: similarities[current * k + i] ?? 0 }];
-			});
-			step = walkNext(hits, new Set([...visited].map(String)), true) ?? step;
-		}
+		const step = nextDriftStep(this.ids, result.knn, this.drift.path, this.state.driftStyle === 'adventurous');
 		if (!step) {
 			this.renderToolbar(true);
 			this.renderNavigation();
 			return;
 		}
-		const id = this.ids[step.next]!;
-		this.drift.path.push({ id, similarity: step.similarity });
+		const { id } = step;
+		this.drift.path.push(step);
 		this.explorer?.setPath(this.drift.path.map((p) => p.id));
 		if (this.state.mode === '3d') this.space?.centerOn(id);
 		else this.explorer?.follow(id);

@@ -232,6 +232,7 @@ This page describes the code as it is. The target architecture is in [SPEC.md, s
 | `src/explorer/submap.ts` | Notes of a sub-map (cluster, folder, tag, notes shown, drift path; 20 to 2,000) | no |
 | `src/explorer/variables.ts` | Values of "Colour by" and "Size by" for each note, shared words of two notes | no |
 | `src/explorer/edge-interaction.ts` | Pointer interaction for suggested edges, with an explicit host callback | no Obsidian API |
+| `src/explorer/drift.ts` | Chooses the next semantic walk step independently of display and scheduling | no |
 | `src/views/suggestions-panel.ts` | Suggested-link panel, with host-supplied operations | host DOM only |
 | `src/views/explorer.ts` | Explorer view: map, card, suggested links and their actions, drift | yes |
 
