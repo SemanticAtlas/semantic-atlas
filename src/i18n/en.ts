@@ -593,6 +593,7 @@ export const en = {
 	"landscape.tab.structure": "Structure",
 	"structure.loading": "Comparing your organisation with the clusters…",
 	"focus.title": "Clusters and focus areas",
+	"focus.groupsCaption": "Semantic clusters and their note counts",
 	"focus.caption": "Mean cosine similarity between each cluster and focus area",
 	"focus.help": "Each cell averages cosine similarity to the focus area over the cluster's notes with an available vector (−1 to 1); a stronger colour means a higher similarity. The count beneath each focus area is the number of analysed notes for which it is the closest area. Select a label, count or mean to see its notes.",
 	"focus.scale": "Cell colours are relative to the displayed means ({min} to {max}); colours may change when the analysis changes.",

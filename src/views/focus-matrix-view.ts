@@ -4,14 +4,14 @@ import { focusHeatScale, type FocusCell, type FocusMatrix } from '../analysis/fo
 import type { FocusDetail } from './focus-detail-modal';
 
 /** Renders the matrix; the host owns detail navigation and note access. */
-export function renderFocusMatrix(body: HTMLElement, matrix: FocusMatrix, result: AnalysisResult, t: Translate, open: (detail: FocusDetail) => void): void {
+export function renderFocusMatrix(body: HTMLElement, matrix: FocusMatrix, result: AnalysisResult, t: Translate, open: (detail: FocusDetail) => void, emptyMessage?: string): void {
 	body.createEl('h3', { text: t('focus.title') });
-	body.createEl('p', { cls: 'semantic-atlas-message', text: t('focus.help') });
+	body.createEl('p', { cls: 'semantic-atlas-message', text: matrix.columns.length ? t('focus.help') : emptyMessage ?? t('axes.none') });
 	const scale = focusHeatScale(matrix.rows.flatMap((row) => row.cells.map((cell) => cell.mean)));
 	if (scale) body.createEl('p', { cls: 'semantic-atlas-message', text: t('focus.scale', { min: scale.min.toFixed(2), max: scale.max.toFixed(2) }) });
 	const wrap = body.createDiv({ cls: 'semantic-atlas-table-wrap' });
 	const table = wrap.createEl('table', { cls: 'semantic-atlas-axes semantic-atlas-focus-matrix' });
-	table.createEl('caption', { text: t('focus.caption') });
+	table.createEl('caption', { text: t(matrix.columns.length ? 'focus.caption' : 'focus.groupsCaption') });
 	const header = table.createEl('thead');
 	const first = header.createEl('tr');
 	first.createEl('th', { text: t('focus.group'), attr: { scope: 'col' } });
@@ -24,11 +24,13 @@ export function renderFocusMatrix(body: HTMLElement, matrix: FocusMatrix, result
 		const th = first.createEl('th', { attr: { scope: 'col' } });
 		button(th, t('focus.axisLabel', { axis: column.id }), column.id, { title: column.id, explanation: t('focus.axisDetail'), notes: column.notes });
 	}
-	const counts = header.createEl('tr');
-	counts.createEl('th', { text: t('focus.nearestCount'), attr: { scope: 'row', colspan: '2' } });
-	for (const column of matrix.columns) {
-		const cell = counts.createEl('td');
-		button(cell, t('focus.nearestLabel', { axis: column.id, count: column.nearest.length }), String(column.nearest.length), { title: column.id, explanation: t('focus.nearestDetail'), notes: column.nearest });
+	if (matrix.columns.length) {
+		const counts = header.createEl('tr');
+		counts.createEl('th', { text: t('focus.nearestCount'), attr: { scope: 'row', colspan: '2' } });
+		for (const column of matrix.columns) {
+			const cell = counts.createEl('td');
+			button(cell, t('focus.nearestLabel', { axis: column.id, count: column.nearest.length }), String(column.nearest.length), { title: column.id, explanation: t('focus.nearestDetail'), notes: column.nearest });
+		}
 	}
 	const valueCell = (parent: HTMLElement, cell: FocusCell, title: string): void => {
 		const td = parent.createEl('td', { cls: 'semantic-atlas-heat' });
@@ -50,7 +52,9 @@ export function renderFocusMatrix(body: HTMLElement, matrix: FocusMatrix, result
 		button(count, t('focus.groupCountLabel', { group: row.name, count: row.members.length }), String(row.members.length), detail);
 		row.cells.forEach((cell, k) => valueCell(tr, cell, t('focus.intersection', { group: row.name, axis: matrix.columns[k]!.id })));
 	}
-	const footer = table.createEl('tfoot').createEl('tr');
-	footer.createEl('th', { text: t('focus.overallMean'), attr: { scope: 'row', colspan: '2' } });
-	for (const column of matrix.columns) valueCell(footer, column, column.id);
+	if (matrix.columns.length) {
+		const footer = table.createEl('tfoot').createEl('tr');
+		footer.createEl('th', { text: t('focus.overallMean'), attr: { scope: 'row', colspan: '2' } });
+		for (const column of matrix.columns) valueCell(footer, column, column.id);
+	}
 }

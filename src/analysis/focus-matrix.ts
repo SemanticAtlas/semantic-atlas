@@ -19,6 +19,11 @@ const rank = (notes: FocusNote[]): FocusNote[] => notes.sort((a, b) => b.similar
 
 /** Cluster/axis cosine means and their exact contributing notes, based on the analysed snapshot. */
 export function buildFocusMatrix(result: AnalysisResult, vectors: ReadonlyMap<string, Float32Array>, axes: readonly Axis[]): FocusMatrix {
+	const rows = result.clusters.map((cluster): FocusRow => ({
+		id: cluster.id, name: cluster.name, members: cluster.members.filter((id) => result.notes.has(id)),
+		cells: axes.map(() => ({ mean: null, notes: [] })),
+	}));
+	if (!axes.length) return { columns: [], rows };
 	const nonzero = (vector: Float32Array): boolean => vector.length > 0 && vector.every(Number.isFinite) && vector.some((value) => value !== 0);
 	const dims = axes.find((axis) => nonzero(axis.vector))?.vector.length ?? 0;
 	const valid = (vector: Float32Array): boolean => vector.length === dims && nonzero(vector);
@@ -30,10 +35,6 @@ export function buildFocusMatrix(result: AnalysisResult, vectors: ReadonlyMap<st
 		const notes = k < 0 ? [] : rank([...scored.notes].flatMap(([id, value]) => Number.isFinite(value.scores[k]) ? [{ id, similarity: value.scores[k]! }] : []));
 		return { id: axis.id, mean: mean(notes), notes, nearest: notes.filter((note) => scored.notes.get(note.id)?.nearest === axis.id) };
 	});
-	const rows = result.clusters.map((cluster): FocusRow => ({
-		id: cluster.id, name: cluster.name, members: cluster.members.filter((id) => result.notes.has(id)),
-		cells: columns.map(() => ({ mean: null, notes: [] })),
-	}));
 	const byCluster = new Map(rows.map((row) => [row.id, row]));
 	columns.forEach((column, k) => {
 		for (const note of column.notes) {

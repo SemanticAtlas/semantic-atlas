@@ -575,26 +575,29 @@ export class LandscapeView extends ItemView {
 	}
 
 	private async renderStructureFocus(body: HTMLElement, result: AnalysisResult, ticket: number): Promise<void> {
+		const showGroups = (message: string): void => {
+			body.empty();
+			const matrix = buildFocusMatrix(result, new Map(), []);
+			renderFocusMatrix(body, matrix, result, this.plugin.t, (detail) => new FocusDetailModal(this.app, this.plugin.t, detail).open(), message);
+		};
 		if (this.plugin.settings.analysis.axes.length === 0) {
-			body.createEl('h3', { text: this.t('focus.title') });
-			body.createEl('p', { cls: 'semantic-atlas-message', text: this.t('axes.none') });
+			showGroups(this.t('axes.none'));
 			return;
 		}
 		if (this.plugin.index.isReadOnly()) {
-			body.createEl('h3', { text: this.t('focus.title') });
-			body.createEl('p', { cls: 'semantic-atlas-message', text: this.t('axes.needsModel') });
+			showGroups(this.t('axes.needsModel'));
 			return;
 		}
-		const loading = body.createEl('p', { cls: 'semantic-atlas-message', text: this.t('axes.loading') });
+		showGroups(this.t('axes.loading'));
 		try {
 			const axes = await this.plugin.analysis.axes();
 			if (ticket !== this.ticket || this.state.tab !== 'structure') return;
-			loading.remove();
-			if (!axes.length) { body.createEl('p', { text: this.t('axes.none') }); return; }
+			if (!axes.length) { showGroups(this.t('axes.none')); return; }
 			const matrix = buildFocusMatrix(result, this.plugin.analysis.vectors(), axes);
+			body.empty();
 			renderFocusMatrix(body, matrix, result, this.plugin.t, (detail) => new FocusDetailModal(this.app, this.plugin.t, detail).open());
 		} catch (error) {
-			if (ticket === this.ticket && this.state.tab === 'structure') loading.setText(this.t('landscape.error', { message: error instanceof Error ? error.message : String(error) }));
+			if (ticket === this.ticket && this.state.tab === 'structure') showGroups(this.t('landscape.error', { message: error instanceof Error ? error.message : String(error) }));
 		}
 	}
 

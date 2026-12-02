@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Keep semantic groups and their clickable note counts visible in Structure even when interest axes are missing or unavailable.
+
 - Give the local link graph more room by collapsing its options, legend and accessible link table by default.
 
 - Defer automatic landscape analysis during active indexing to reduce competition for CPU; manual analysis remains available.

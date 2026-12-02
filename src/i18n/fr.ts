@@ -596,6 +596,7 @@ export const fr: Record<MessageKey, string> = {
 	"landscape.tab.structure": "Structure",
 	"structure.loading": "Comparaison de votre organisation avec les groupes…",
 	"focus.title": "Groupes et axes d'intérêt",
+	"focus.groupsCaption": "Groupes sémantiques et nombre de notes",
 	"focus.caption": "Similarité cosinus moyenne entre chaque groupe et chaque axe d'intérêt",
 	"focus.help": "Chaque case est la moyenne des similarités cosinus avec l'axe pour les notes du groupe dont le vecteur est disponible (−1 à 1) ; plus la couleur est intense, plus la similarité est élevée. Le nombre sous chaque axe indique les notes analysées pour lesquelles cet axe est le plus proche. Cliquez sur un intitulé, un nombre ou une moyenne pour voir les notes.",
 	"focus.scale": "Les couleurs sont relatives aux moyennes affichées ({min} à {max}) ; elles peuvent changer lorsque l'analyse change.",
