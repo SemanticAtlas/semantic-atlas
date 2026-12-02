@@ -117,6 +117,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Give the local link graph more room by collapsing its options, legend and accessible link table by default.
+
 - Defer automatic landscape analysis during active indexing to reduce competition for CPU; manual analysis remains available.
 - Preserve local indexes separately by model and passage configuration, and apply synchronized configuration changes without mixing batches.
 - Clarify that indexing throughput is an average and show notes processed within the current, not-yet-saved batch.
@@ -798,6 +800,9 @@ The JSON files are only the optional sync snapshot, not the local IndexedDB inde
 ## Optional MCP companion
 
 The optional [desktop MCP companion](https://github.com/SemanticAtlas/semantic-atlas-mcp) discovers the `semantic-atlas:read-api-v1:discover` in-process event. The provider returns version 1 status and search/related-note paths and scores, and refuses semantic queries while indexing is active. The companion provides its own access controls and review workflow. It requires a Semantic Atlas build containing this contract; see its documentation for compatibility and setup.
+
+
+The local link graph groups its settings and colour legend under **Graph options and legend**, collapsed by default to leave more room for the graph. The link table remains available in a separate expandable section and is also collapsed by default in the local graph. The zoom, fit and expand controls remain on the graph; the global graph opens its options and table by default.
 
 
 <!-- docs/SPEC.md -->

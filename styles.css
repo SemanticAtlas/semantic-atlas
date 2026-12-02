@@ -41,6 +41,26 @@
 	min-height: 32px;
 }
 
+.semantic-atlas-relations-controls {
+	flex: 0 0 auto;
+}
+
+.semantic-atlas-relations-controls > summary {
+	cursor: pointer;
+	font-size: var(--font-ui-small);
+}
+
+.semantic-atlas-relations-controls > .semantic-atlas-toolbar,
+.semantic-atlas-relations-controls > .semantic-atlas-relations-legend {
+	margin-top: var(--size-4-2);
+}
+
+/* Keep a usable graph when a sidebar contains many controls or legend entries. */
+.mod-sidedock .semantic-atlas-relations-controls[open] {
+	max-height: 45%;
+	overflow: auto;
+}
+
 .semantic-atlas-relations-filter {
 	min-width: 12em;
 	max-width: 100%;
@@ -110,6 +130,7 @@
 .semantic-atlas-relations-expanded > .semantic-atlas-toolbar,
 .semantic-atlas-relations-expanded > .semantic-atlas-relations-legend,
 .semantic-atlas-relations-expanded > .semantic-atlas-message,
+.semantic-atlas-relations-expanded .semantic-atlas-relations-list-controls,
 .semantic-atlas-relations-expanded .sa-relations-list {
 	display: none;
 }
@@ -156,6 +177,25 @@
 	margin: 0;
 	color: var(--text-muted);
 	font-size: var(--font-ui-smaller);
+}
+
+.semantic-atlas-relations-list-controls {
+	flex: 0 1 auto;
+	min-height: 0;
+	font-size: var(--font-ui-small);
+}
+
+.semantic-atlas-relations-list-controls[open] {
+	max-height: 35%;
+	overflow: auto;
+}
+
+.semantic-atlas-relations-list-controls > summary {
+	cursor: pointer;
+}
+
+.semantic-atlas-relations .semantic-atlas-relations-list-controls .sa-relations-list {
+	max-height: none;
 }
 
 .semantic-atlas-relations .sa-relations-list {

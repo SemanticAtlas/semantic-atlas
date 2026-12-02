@@ -10,6 +10,7 @@ import { DEFAULT_RELATIONS_FORCES, RELATIONS_FORCE_LIMITS, readRelationsForces, 
 import { installGraphKeyboard } from './graph-keyboard';
 import { filterRelations } from './relations-filter';
 import { applyRelationsGroups, readRelationsGroups, type RelationsGroup } from './relations-groups';
+import { createRelationsOptions, updateRelationsOptionsDefault, wrapRelationsList } from './relations-options';
 
 export const VIEW_TYPE_RELATIONS = 'semantic-atlas-relations';
 
@@ -53,6 +54,9 @@ export class RelationsLeafView extends ItemView {
 	private graph: RelationsView | null = null;
 	private host: HTMLElement | null = null;
 	private toolbar: HTMLElement | null = null;
+	private options: HTMLDetailsElement | null = null;
+	private listOptions: HTMLDetailsElement | null = null;
+	private listOpen: boolean | null = null;
 	private legend: HTMLElement | null = null;
 	private message: HTMLElement | null = null;
 	private refreshTimer: number | null = null;
@@ -135,6 +139,10 @@ export class RelationsLeafView extends ItemView {
 				customGroups: state.customGroups === undefined ? this.state.customGroups : readRelationsGroups(state.customGroups),
 			};
 		}
+		if (previousState.local !== this.state.local) {
+			if (this.options) updateRelationsOptionsDefault(this.options, this.state.local);
+			this.listOpen = null;
+		}
 		await super.setState(state, result);
 		if (this.graph && JSON.stringify(this.state) === JSON.stringify(previousState)) return;
 		this.renderToolbar();
@@ -145,8 +153,10 @@ export class RelationsLeafView extends ItemView {
 		const { contentEl } = this;
 		contentEl.empty();
 		contentEl.addClass('semantic-atlas-relations');
-		this.toolbar = contentEl.createDiv({ cls: 'semantic-atlas-toolbar' });
-		this.legend = contentEl.createDiv({ cls: 'semantic-atlas-relations-legend', attr: { role: 'group', 'aria-label': this.plugin.t('relations.legend') } });
+		const options = createRelationsOptions(contentEl, this.plugin.t('relations.options'), this.plugin.t('relations.legend'), this.state.local, () => this.graph?.notifyResize());
+		this.options = options.container;
+		this.toolbar = options.toolbar;
+		this.legend = options.legend;
 		this.message = contentEl.createEl('p', { cls: 'semantic-atlas-message', text: this.plugin.t('relations.loading') });
 		this.host = contentEl.createDiv({ cls: 'semantic-atlas-relations-host' });
 		this.register(installGraphKeyboard(this.host, () => this.plugin.settings.graphKeys));
@@ -203,6 +213,9 @@ export class RelationsLeafView extends ItemView {
 		this.expandedEl = null;
 		this.expanded = false;
 		this.host = null;
+		this.options = null;
+		this.listOptions = null;
+		this.listOpen = null;
 		this.legend = null;
 		this.navigationEl = null;
 		this.data = null;
@@ -402,6 +415,7 @@ export class RelationsLeafView extends ItemView {
 			|| (change.showAttachments !== undefined && change.showAttachments !== this.state.showAttachments)
 			|| change.layers !== undefined || change.forces !== undefined;
 		this.state = { ...this.state, ...change };
+		if (change.local !== undefined && this.listOptions) this.listOptions.open = !change.local;
 		this.renderToolbar();
 		// Persist the state in the workspace layout.
 		this.app.workspace.requestSaveLayout();
@@ -453,6 +467,10 @@ export class RelationsLeafView extends ItemView {
 					linkStrength: this.state.forces.links,
 					linkDistance: this.state.forces.linkDistance,
 				},
+			});
+			this.listOptions = wrapRelationsList(host, t(this.state.showAttachments ? 'relations.fileList' : 'relations.list'), this.listOpen ?? !this.state.local, () => {
+				if (this.listOptions) this.listOpen = this.listOptions.open;
+				this.graph?.notifyResize();
 			});
 			const canvas = host.querySelector<HTMLCanvasElement>('.sa-relations-canvas');
 			if (!canvas) throw new Error('Link graph canvas not found');

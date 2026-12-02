@@ -111,6 +111,7 @@ export const en = {
 	'relations.themeColour': 'Theme',
 	'relations.colourValue': 'Colour value',
 	'relations.sizeValue': 'Size value',
+	'relations.options': 'Graph options and legend',
 	'relations.legend': 'Colour legend',
 	'relations.zoomIn': 'Zoom in',
 	'relations.zoomOut': 'Zoom out',

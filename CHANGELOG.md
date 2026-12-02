@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Give the local link graph more room by collapsing its options, legend and accessible link table by default.
+
 - Defer automatic landscape analysis during active indexing to reduce competition for CPU; manual analysis remains available.
 - Preserve local indexes separately by model and passage configuration, and apply synchronized configuration changes without mixing batches.
 - Clarify that indexing throughput is an average and show notes processed within the current, not-yet-saved batch.

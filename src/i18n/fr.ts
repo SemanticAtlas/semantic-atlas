@@ -128,6 +128,7 @@ export const fr: Record<MessageKey, string> = {
 	'relations.themeColour': 'Thème',
 	'relations.colourValue': 'Valeur de couleur',
 	'relations.sizeValue': 'Valeur de taille',
+	'relations.options': 'Options et légende du graphe',
 	'relations.legend': 'Légende des couleurs',
 	'relations.zoomIn': 'Agrandir',
 	'relations.zoomOut': 'Réduire',
