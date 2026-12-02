@@ -40,18 +40,23 @@ describe('migrateSettings', () => {
 		it('migrates older settings with a single menu and preserves existing preferences', () => {
 			const { ribbon: _ribbon, ...older } = DEFAULT_SETTINGS;
 			const result = migrateSettings({ ...older, version: 5, graphKeys: { previous: 'b', next: 'c' } });
-			expect(result.settings.ribbon).toEqual({ menu: true, explorer: false, localExplorer: false, graph: false, localGraph: false, landscape: false, search: false, related: false });
+			expect(result.settings.ribbon).toEqual({ menu: true, research: true, explorer: false, localExplorer: false, graph: false, localGraph: false, landscape: false, search: false, related: false });
 			expect(result.settings.graphKeys).toEqual({ previous: 'b', next: 'c' });
 		});
 
 		it('restores valid icon visibility and repairs invalid values', () => {
 			const result = migrateSettings({ ...DEFAULT_SETTINGS, ribbon: { menu: false, graph: true, search: 'yes' } });
-			expect(result.settings.ribbon).toEqual({ menu: false, explorer: false, localExplorer: false, graph: true, localGraph: false, landscape: false, search: false, related: false });
+			expect(result.settings.ribbon).toEqual({ menu: false, research: true, explorer: false, localExplorer: false, graph: true, localGraph: false, landscape: false, search: false, related: false });
 		});
 
 		it('keeps version 6 ribbon choices while adding the local semantic shortcut', () => {
 			const result = migrateSettings({ ...DEFAULT_SETTINGS, version: 6, ribbon: { menu: false, graph: true } });
 			expect(result.settings.ribbon).toMatchObject({ menu: false, graph: true, localExplorer: false });
+		});
+
+		it('adds the question shortcut without changing existing ribbon choices', () => {
+			const result = migrateSettings({ ...DEFAULT_SETTINGS, version: 11, ribbon: { menu: false, graph: true } });
+			expect(result.settings.ribbon).toMatchObject({ menu: false, graph: true, research: true });
 		});
 	});
 

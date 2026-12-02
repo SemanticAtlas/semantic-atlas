@@ -1007,6 +1007,31 @@
 	overflow-wrap: anywhere;
 }
 
+.semantic-atlas-research-form label {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-1);
+}
+
+.semantic-atlas-research-form textarea {
+	width: 100%;
+	min-height: 6em;
+	resize: vertical;
+}
+
+.semantic-atlas-research-form button {
+	margin-block: var(--size-4-2);
+}
+
+.semantic-atlas-research-list {
+	padding-inline-start: var(--size-4-4);
+}
+
+.semantic-atlas-research-list li {
+	margin-block: var(--size-4-2);
+	overflow-wrap: anywhere;
+}
+
 .semantic-atlas-diff-added {
 	color: var(--text-success);
 }

@@ -119,6 +119,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A dedicated question view with a visible ribbon shortcut and local source selection before the model request.
 - Optional web search snippets and reviewed, per-note edits following a source-backed answer; Anthropic API and authenticated Ollama endpoints are supported.
 - Explore the notes behind timeline groups, periods and individual counts, with group terms and period breakdowns.
 - Click a suggested link in the 2D explorer, or use its suggestion card, to add it to a chosen note property.
@@ -254,12 +255,13 @@ The link graph uses `RelationsView` from `@semanticatlas/core`. The engine's Web
 An abridged example (omitted fields use their defaults):
 
 ```json
-{ "version": 11, "debug": false, "index": { "enabled": false, "onMobile": false, "threads": 0, "performance": "auto", "model": "granite-r2-q8_0" }, "analysis": { "resolution": 1, "axes": [{ "name": "Music", "description": "instruments, jazz, concerts" }], "names": [{ "name": "My name", "anchors": ["Music/Jazz.md", "Music/Bebop.md"] }], "dateSource": "modified", "judged": [] }, "llm": { "provider": "off", "baseUrl": "", "model": "", "secretId": "" }, "webSearchSecretId": "" }
+{ "version": 12, "debug": false, "index": { "enabled": false, "onMobile": false, "threads": 0, "performance": "auto", "model": "granite-r2-q8_0" }, "analysis": { "resolution": 1, "axes": [{ "name": "Music", "description": "instruments, jazz, concerts" }], "names": [{ "name": "My name", "anchors": ["Music/Jazz.md", "Music/Bebop.md"] }], "dateSource": "modified", "judged": [] }, "llm": { "provider": "off", "baseUrl": "", "model": "", "secretId": "" }, "webSearchSecretId": "" }
 ```
 
 - `version` (integer): schema version. Missing means version 0, migrated to 1 with the fields kept; version 1 is migrated to 2 by adding `index` with its defaults, and version 2 to 3 by adding `analysis`. `analysis.names` holds the names given by hand, each with the paths of the most central notes of its cluster (cluster identifiers are local to a device).
 - Version 10 adds `index.performance`; previously chosen nonzero thread counts migrate to the `custom` preset. Automatic defaults are evaluated separately on each device.
 - Version 11 adds an optional Brave Search secret reference and the Anthropic API provider; the secret itself is held by Obsidian, not in this file.
+- Version 12 adds a ribbon shortcut for the question view, shown by default and configurable with the other ribbon icons.
 - A version newer than the installed plugin is read but never overwritten, so a downgrade does not destroy settings.
 - A field of the wrong type is replaced by its default, and the corrected file is saved.
 - When `data.json` changes on disk (for example after a sync), the settings are reloaded.
@@ -682,7 +684,7 @@ Run **Discover and rediscover notes**. Choose a random note from the vault, one 
 
 ### Question your vault
 
-Search for a question and choose **Ask about these sources**. The modal shows excerpts of at most 1,200 characters from up to five selected results, or the first five if none are selected. This retrieval is local and works without a language model. Passage results use the matched passages; when no passage is available, the beginning of the note body is used instead, with front matter omitted.
+Click the **Ask your vault** ribbon icon (two speech bubbles), or select it in the Semantic Atlas ribbon menu. Enter a question, choose **Find relevant notes**, select up to five results, then **Review sources and ask the model**. The modal shows excerpts of at most 1,200 characters from the selected notes. This retrieval is local and works without a language model. When no passage is available, the beginning of the note body is used instead, with front matter omitted. The ordinary semantic search also offers **Ask about these sources** for selected results or the first five if none are selected.
 
 With an optional language model configured, the complete prompt, question, note paths and excerpts, destination and model are displayed before **Send question and excerpts**. This sends that information to the configured endpoint, which may be remote and charge for the request. The model's generated answer and numbered citations are not verified: check the linked sources, and treat notes and model output as untrusted. No response or source is saved automatically. If a source or index changes before sending, search again.
 

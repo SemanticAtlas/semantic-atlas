@@ -24,6 +24,7 @@ import { IndexProgress } from './views/index-progress';
 import { performanceDefaults } from './settings/performance';
 import { DiscoveryModal } from './views/discovery';
 import { StatisticsView, VIEW_TYPE_STATISTICS } from './views/statistics';
+import { ResearchView, VIEW_TYPE_RESEARCH } from './views/research';
 import { CLIPSTRAL_ID } from './indexing/clipstral-model';
 import { isDesktopProvider, PROVIDER_DISCOVER, PROVIDER_OFFER, PROVIDER_WITHDRAW } from './indexing/desktop-provider';
 
@@ -80,6 +81,7 @@ export default class SemanticAtlasPlugin extends Plugin {
 		if (!basesRegistered) this.log.debug('Bases is disabled; the semantic Bases view is not registered');
 		this.registerView(VIEW_TYPE_RELATED, (leaf) => new RelatedNotesView(leaf, this));
 		this.registerView(VIEW_TYPE_SEARCH, (leaf) => new SemanticSearchView(leaf, this));
+		this.registerView(VIEW_TYPE_RESEARCH, (leaf) => new ResearchView(leaf, this));
 		this.registerView(VIEW_TYPE_STATISTICS, (leaf) => new StatisticsView(leaf, this));
 		this.addCommand({ id: 'open-vault-statistics', name: this.t('stats.command'), callback: () => void this.openStatistics() });
 		this.addCommand({ id: 'set-up-semantic-index', name: this.t('commands.setUpIndex'), callback: () => void this.setUpIndex() });
@@ -91,10 +93,7 @@ export default class SemanticAtlasPlugin extends Plugin {
 			},
 		});
 		this.addCommand({ id: 'open-semantic-search', name: this.t('commands.openSearch'), callback: () => void this.openSearch() });
-		this.addCommand({ id: 'question-vault', name: this.t('research.command'), callback: () => {
-			new Notice(this.t('research.commandHint'));
-			void this.openSearch();
-		} });
+		this.addCommand({ id: 'question-vault', name: this.t('research.command'), callback: () => void this.openResearch() });
 		this.addCommand({
 			id: 'search-selection-by-meaning',
 			name: this.t('commands.searchSelection'),
@@ -385,6 +384,13 @@ export default class SemanticAtlasPlugin extends Plugin {
 		await workspace.revealLeaf(leaf);
 	}
 
+	async openResearch(): Promise<void> {
+		const { workspace } = this.app;
+		const leaf = workspace.getLeavesOfType(VIEW_TYPE_RESEARCH)[0] ?? workspace.getLeaf('tab');
+		if (leaf.view.getViewType() !== VIEW_TYPE_RESEARCH) await leaf.setViewState({ type: VIEW_TYPE_RESEARCH, active: true });
+		await workspace.revealLeaf(leaf);
+	}
+
 	async openStatistics(): Promise<void> {
 		const { workspace } = this.app;
 		const leaf = workspace.getLeavesOfType(VIEW_TYPE_STATISTICS)[0] ?? workspace.getLeaf('tab');
@@ -487,7 +493,7 @@ export default class SemanticAtlasPlugin extends Plugin {
 	private createRibbon(): void {
 		const icons: Record<RibbonAction, string> = {
 			menu: 'orbit', explorer: 'orbit', localExplorer: 'scan-eye', graph: 'git-fork', localGraph: 'network',
-			landscape: 'map', search: 'search', related: 'link',
+			landscape: 'map', search: 'search', related: 'link', research: 'messages-square',
 		};
 		const open = (action: Exclude<RibbonAction, 'menu'>): void => {
 			switch (action) {
@@ -502,6 +508,7 @@ export default class SemanticAtlasPlugin extends Plugin {
 				case 'localGraph': void this.openRelations({ local: true }, 'sidebar'); break;
 				case 'landscape': void this.openLandscape(); break;
 				case 'search': void this.openSearch(); break;
+				case 'research': void this.openResearch(); break;
 				case 'related': void this.openRelated(); break;
 			}
 		};

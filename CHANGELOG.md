@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A dedicated question view with a visible ribbon shortcut and local source selection before the model request.
 - Optional web search snippets and reviewed, per-note edits following a source-backed answer; Anthropic API and authenticated Ollama endpoints are supported.
 - Explore the notes behind timeline groups, periods and individual counts, with group terms and period breakdowns.
 - Click a suggested link in the 2D explorer, or use its suggestion card, to add it to a chosen note property.

@@ -12,13 +12,13 @@ import { DEFAULT_GRAPH_KEYS, readGraphKeys, type GraphKeys } from '../views/grap
 import { readPerformancePreset, type PerformancePreset } from './performance';
 import { CLIPSTRAL_ID } from '../indexing/clipstral-model';
 
-export const SETTINGS_VERSION = 11;
+export const SETTINGS_VERSION = 12;
 
-export const RIBBON_ACTIONS = ['menu', 'explorer', 'localExplorer', 'graph', 'localGraph', 'landscape', 'search', 'related'] as const;
+export const RIBBON_ACTIONS = ['menu', 'research', 'explorer', 'localExplorer', 'graph', 'localGraph', 'landscape', 'search', 'related'] as const;
 export type RibbonAction = (typeof RIBBON_ACTIONS)[number];
 export type RibbonSettings = Record<RibbonAction, boolean>;
 export const DEFAULT_RIBBON_SETTINGS: Readonly<RibbonSettings> = Object.freeze({
-	menu: true, explorer: false, localExplorer: false, graph: false, localGraph: false, landscape: false, search: false, related: false,
+	menu: true, research: true, explorer: false, localExplorer: false, graph: false, localGraph: false, landscape: false, search: false, related: false,
 });
 
 export interface IndexSettings {
@@ -208,6 +208,8 @@ const MIGRATIONS: ReadonlyArray<(raw: Raw) => Raw> = [
 	},
 	// 10 -> 11: keep older devices from overwriting the search secret reference and provider choice.
 	(raw) => ({ ...raw, version: 11 }),
+	// 11 -> 12: make the question view discoverable while retaining the other ribbon choices.
+	(raw) => ({ ...raw, version: 12 }),
 ];
 
 const bool = (v: unknown, d: boolean): boolean => (typeof v === 'boolean' ? v : d);

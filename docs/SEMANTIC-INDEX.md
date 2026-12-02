@@ -97,7 +97,7 @@ Run **Discover and rediscover notes**. Choose a random note from the vault, one 
 
 ### Question your vault
 
-Search for a question and choose **Ask about these sources**. The modal shows excerpts of at most 1,200 characters from up to five selected results, or the first five if none are selected. This retrieval is local and works without a language model. Passage results use the matched passages; when no passage is available, the beginning of the note body is used instead, with front matter omitted.
+Click the **Ask your vault** ribbon icon (two speech bubbles), or select it in the Semantic Atlas ribbon menu. Enter a question, choose **Find relevant notes**, select up to five results, then **Review sources and ask the model**. The modal shows excerpts of at most 1,200 characters from the selected notes. This retrieval is local and works without a language model. When no passage is available, the beginning of the note body is used instead, with front matter omitted. The ordinary semantic search also offers **Ask about these sources** for selected results or the first five if none are selected.
 
 With an optional language model configured, the complete prompt, question, note paths and excerpts, destination and model are displayed before **Send question and excerpts**. This sends that information to the configured endpoint, which may be remote and charge for the request. The model's generated answer and numbered citations are not verified: check the linked sources, and treat notes and model output as untrusted. No response or source is saved automatically. If a source or index changes before sending, search again.
 
