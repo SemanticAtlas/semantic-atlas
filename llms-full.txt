@@ -217,6 +217,7 @@ This page describes the code as it is. The target architecture is in [SPEC.md, s
 | `src/views/relations.ts` | Link graph view (`ItemView`), state saved with `getState`/`setState` | yes |
 | `src/adapter/note-input.ts` | Note content + metadata cache to the core's `NoteInput` (offsets without front matter, sections, link spans, dates) | no |
 | `src/indexing/snapshot.ts` | Snapshot of the index shared with phones and tablets (int8 vectors, JSON shards, manifest) | no |
+| `src/indexing/snapshot-io.ts` | Reads and writes snapshot files through a narrow storage interface | no |
 | `src/indexing/plan.ts` | Exclusions, order of work, settings hash | no |
 | `src/indexing/passage-matching.ts`, `hybrid-ranking.ts` | Passage matching and hybrid result ranking | no |
 | `src/indexing/service.ts` | Semantic index: model download (requestUrl with Range), embedding worker, incremental indexing, search, related notes | yes |
@@ -231,6 +232,7 @@ This page describes the code as it is. The target architecture is in [SPEC.md, s
 | `src/explorer/submap.ts` | Notes of a sub-map (cluster, folder, tag, notes shown, drift path; 20 to 2,000) | no |
 | `src/explorer/variables.ts` | Values of "Colour by" and "Size by" for each note, shared words of two notes | no |
 | `src/explorer/edge-interaction.ts` | Pointer interaction for suggested edges, with an explicit host callback | no Obsidian API |
+| `src/views/suggestions-panel.ts` | Suggested-link panel, with host-supplied operations | host DOM only |
 | `src/views/explorer.ts` | Explorer view: map, card, suggested links and their actions, drift | yes |
 
 ## Design and change boundaries

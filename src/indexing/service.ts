@@ -39,7 +39,8 @@ import { gunzipBase64 } from './threads';
 import { performanceDefaults } from '../settings/performance';
 import { toNoteInput } from '../adapter/note-input';
 import type { Logger } from '../log';
-import { MANIFEST, decodeSnapshot, encodeSnapshot, type SnapshotMeta } from './snapshot';
+import { encodeSnapshot } from './snapshot';
+import { readSnapshot, writeSnapshotFiles } from './snapshot-io';
 import { LanguageCentring, detectLanguage, type Lang } from '@semanticatlas/core';
 import type { IndexSettings } from '../settings/schema';
 import { isExcluded, planWork, settingsHash } from './plan';
@@ -810,18 +811,10 @@ export class IndexingService {
 
 	/** Loads the snapshot written by another device, if any; true when loaded. */
 	private async loadSnapshot(generation: number): Promise<boolean> {
-		const adapter = this.app.vault.adapter;
-		const manifestPath = this.snapshotPath(MANIFEST);
-		if (!(await adapter.exists(manifestPath))) return false;
 		try {
-			const manifest = await adapter.read(manifestPath);
-			const meta = JSON.parse(manifest) as SnapshotMeta;
-			const texts = new Map<string, string>();
-			for (const name of meta.shards ?? []) {
-				const path = this.snapshotPath(name);
-				if (await adapter.exists(path)) texts.set(name, await adapter.read(path));
-			}
-			const { notes } = decodeSnapshot(manifest, (name) => texts.get(name) ?? null);
+			const snapshot = await readSnapshot(this.app.vault.adapter, (name) => this.snapshotPath(name));
+			if (!snapshot) return false;
+			const { meta, notes } = snapshot;
 			if (this.stopped || generation !== this.generation) return false;
 			this.readOnly = true;
 			// The vectors are those of the model that wrote the snapshot.
@@ -877,17 +870,10 @@ export class IndexingService {
 			{ format: 1, modelId: this.spec.id, modelSha256: this.spec.assets.weights.sha256, settingsHash: settingsHash(this.settings(), this.spec.assets.weights.sha256), dims: this.spec.dims, createdAt: Date.now() },
 			records.map((r) => ({ id: r.id, hash: r.hash, vector: r.vector })),
 		);
-		const adapter = this.app.vault.adapter;
 		const folder = normalizePath(this.settings().shareFolder);
-		if (!(await adapter.exists(folder))) await this.app.vault.createFolder(folder);
-		// Shards first, the manifest last: a reader never sees a manifest without its shards.
-		for (const f of files.filter((x) => x.name !== MANIFEST)) await adapter.write(this.snapshotPath(f.name), f.text);
-		await adapter.write(this.snapshotPath(MANIFEST), files.find((x) => x.name === MANIFEST)!.text);
-		const keep = new Set(files.map((f) => f.name));
-		for (const path of (await adapter.list(folder)).files) {
-			const name = path.slice(path.lastIndexOf('/') + 1);
-			if (/^index-\d{3}\.json$/.test(name) && !keep.has(name)) await adapter.remove(path);
-		}
+		await writeSnapshotFiles(this.app.vault.adapter, folder, (name) => this.snapshotPath(name), async () => {
+			await this.app.vault.createFolder(folder);
+		}, files);
 		this.log.debug(`semantic index: snapshot of ${records.length} notes written`);
 		return records.length;
 	}

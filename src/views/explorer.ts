@@ -22,7 +22,6 @@ import {
 	type SpaceOptions,
 	type ProjectionMethod,
 	type ProjectionResult,
-	type Suggestion,
 } from '@semanticatlas/core';
 import engineWasm from '@semanticatlas/engine/engine.wasm';
 import physicsWorkerCode from 'virtual:physics-worker';
@@ -43,13 +42,13 @@ import { CATEGORY_BY, NUMBER_BY, SIZE_BY, sizeValues, type ColourBy, type SizeBy
 import { walkNext } from '../discovery/algorithms';
 import { EdgeInteraction } from '../explorer/edge-interaction';
 import { SuggestedLinkModal } from './suggested-link-modal';
+import { renderSuggestionsPanel } from './suggestions-panel';
 
 export const VIEW_TYPE_EXPLORER = 'semantic-atlas-explorer';
 
 const EDGE_KINDS: ExplorerEdgeKind[] = ['link', 'embed', 'property', 'suggested'];
 const PANELS = ['note', 'suggestions', 'collection', 'forces'] as const;
 type Panel = (typeof PANELS)[number];
-const SUGGESTIONS_SHOWN = 40;
 
 type Layout = 'landscape' | 'physics' | ProjectionMethod;
 const LAYOUTS: readonly Layout[] = ['tsne', 'umap', 'pacmap', 'physics', 'landscape'];
@@ -1525,94 +1524,24 @@ export class ExplorerLeafView extends ItemView {
 	}
 
 	private renderSuggestions(el: HTMLElement, result: AnalysisResult): void {
-		const { evaluation, items } = result.suggestions;
-		const fmt = (x: number): string => x.toFixed(2);
-		const summary =
-			evaluation.status === 'insufficient'
-				? this.t('suggest.insufficient', { links: evaluation.links })
-				: evaluation.kept
-					? this.t('suggest.kept', { links: evaluation.positives, combined: fmt(evaluation.combined.auc), cosine: fmt(evaluation.cosine.auc) })
-					: this.t('suggest.notKept', { links: evaluation.positives, combined: fmt(evaluation.combined.auc), cosine: fmt(evaluation.cosine.auc) });
-		el.createEl('p', { cls: 'semantic-atlas-message', text: summary });
-		el.createEl('p', { cls: 'semantic-atlas-message', text: this.t('suggest.hint') });
-		const around = el.createEl('label', { cls: 'semantic-atlas-toggle' });
-		const box = around.createEl('input', { type: 'checkbox' });
-		box.checked = this.state.aroundSelection;
-		box.disabled = !this.selected;
-		around.appendText(this.t('suggest.around'));
-		box.addEventListener('change', () => {
-			this.state.aroundSelection = box.checked;
-			this.save();
-			this.renderSide();
+		renderSuggestionsPanel(el, result, {
+			t: this.plugin.t,
+			selected: this.selected,
+			aroundSelection: this.state.aroundSelection,
+			setAroundSelection: (value) => { this.state.aroundSelection = value; this.save(); this.renderSide(); },
+			label: (id) => this.label(id),
+			noteLink: (parent, id) => { this.noteLink(parent, id); },
+			sharedWords: (a, b) => this.plugin.analysis.sharedWords(a, b),
+			closestPassages: (a, b) => this.plugin.index.closestPassages(a, b),
+			passageText: (id, passage) => this.plugin.index.passageText(id, passage),
+			openProperty: (a, b) => new SuggestedLinkModal(this.app, this.plugin, a, b).open(),
+			link: (a, b) => {
+				void this.plugin.analysis.link(a, b)
+					.then(() => new Notice(this.t('suggest.linked', { from: this.label(a), to: this.label(b) })))
+					.catch((error: unknown) => new Notice(String(error)));
+			},
+			judge: (a, b, verdict) => { void this.plugin.analysis.judge(a, b, verdict); },
 		});
-		const list = this.state.aroundSelection && this.selected ? items.filter((s) => s.a === this.selected || s.b === this.selected) : items;
-		if (list.length === 0) {
-			el.createEl('p', { text: this.t('suggest.none') });
-			return;
-		}
-		for (const s of list.slice(0, SUGGESTIONS_SHOWN)) this.renderSuggestion(el, s);
-	}
-
-	private renderSuggestion(parent: HTMLElement, s: Suggestion): void {
-		const card = parent.createDiv({ cls: 'semantic-atlas-suggestion' });
-		const head = card.createDiv({ cls: 'semantic-atlas-suggestion-head' });
-		this.noteLink(head, s.a);
-		head.appendText(' ↔ ');
-		this.noteLink(head, s.b);
-		const facts = card.createEl('p', { cls: 'semantic-atlas-message' });
-		facts.appendText(this.t('suggest.similarity', { value: s.cosine.toFixed(2) }));
-		if (s.twoHop) facts.appendText(` · ${this.t('suggest.twoHop')}`);
-		const words = this.plugin.analysis.sharedWords(s.a, s.b);
-		const reasons = card.createEl('ul', { cls: 'semantic-atlas-reasons' });
-		if (words.length > 0) reasons.createEl('li', { text: this.t('suggest.words', { words: words.join(', ') }) });
-		if (s.commonNeighbours.length > 0) {
-			const li = reasons.createEl('li');
-			li.appendText(`${this.t('suggest.common')} `);
-			s.commonNeighbours.slice(0, 4).forEach((id, i) => {
-				if (i > 0) li.appendText(', ');
-				this.noteLink(li, id);
-			});
-		}
-		if (s.sharedTags.length > 0) reasons.createEl('li', { text: this.t('suggest.tags', { tags: s.sharedTags.map((t) => `#${t}`).join(' ') }) });
-		const passages = card.createEl('details');
-		passages.createEl('summary', { text: this.t('suggest.passages') });
-		passages.addEventListener('toggle', () => {
-			if (!passages.open || passages.dataset.loaded) return;
-			passages.dataset.loaded = '1';
-			void this.showPassages(passages, s);
-		});
-		const actions = card.createDiv({ cls: 'semantic-atlas-actions' });
-		const propertyLink = actions.createEl('button', { text: this.t('suggest.propertyButton') });
-		propertyLink.addEventListener('click', () => new SuggestedLinkModal(this.app, this.plugin, s.a, s.b).open());
-		const link = actions.createEl('button', { text: this.t('suggest.link'), cls: 'mod-cta', attr: { 'aria-label': this.t('suggest.linkLabel', { from: this.label(s.a), to: this.label(s.b) }) } });
-		link.addEventListener('click', () => {
-			void this.plugin.analysis
-				.link(s.a, s.b)
-				.then(() => new Notice(this.t('suggest.linked', { from: this.label(s.a), to: this.label(s.b) })))
-				.catch((e: unknown) => new Notice(String(e)));
-		});
-		const unrelated = actions.createEl('button', { text: this.t('suggest.unrelated') });
-		unrelated.addEventListener('click', () => void this.plugin.analysis.judge(s.a, s.b, 'unrelated'));
-		const ignore = actions.createEl('button', { text: this.t('suggest.ignore') });
-		ignore.addEventListener('click', () => void this.plugin.analysis.judge(s.a, s.b, 'ignored'));
-	}
-
-	private async showPassages(el: HTMLElement, s: Suggestion): Promise<void> {
-		const best = this.plugin.index.closestPassages(s.a, s.b);
-		if (!best) {
-			el.createEl('p', { text: this.t('suggest.noPassages') });
-			return;
-		}
-		const [ta, tb] = await Promise.all([this.plugin.index.passageText(s.a, best.a), this.plugin.index.passageText(s.b, best.b)]);
-		for (const [id, text] of [
-			[s.a, ta],
-			[s.b, tb],
-		] as const) {
-			const q = el.createEl('blockquote', { cls: 'semantic-atlas-passage' });
-			q.createEl('strong', { text: this.label(id) });
-			q.createDiv({ text });
-		}
-		el.createEl('p', { cls: 'semantic-atlas-message', text: this.t('suggest.similarity', { value: best.similarity.toFixed(2) }) });
 	}
 
 	private renderDrift(side: HTMLElement): void {
