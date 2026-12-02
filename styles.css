@@ -597,6 +597,26 @@
 	background: color-mix(in srgb, var(--interactive-accent) calc(var(--sa-heat) * 60%), transparent);
 }
 
+.semantic-atlas-focus-matrix th {
+	min-width: 6em;
+	max-width: 15em;
+	white-space: normal;
+}
+
+.semantic-atlas-focus-matrix td {
+	text-align: center;
+}
+
+.semantic-atlas-focus-matrix .semantic-atlas-time-link {
+	background: transparent;
+	box-shadow: none;
+	color: var(--text-normal);
+	font: inherit;
+	height: auto;
+	padding: var(--size-2-1);
+	text-decoration: underline;
+}
+
 .semantic-atlas-axis h3 {
 	font-size: var(--font-ui-medium);
 	margin-bottom: 0;

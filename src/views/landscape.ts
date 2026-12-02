@@ -16,6 +16,9 @@ import { TimeDetailModal } from './time-detail-modal';
 import { renderTimeTable } from './time-table';
 import { renderTimeChart } from './time-chart';
 import { renderMeter } from './visual-meter';
+import { buildFocusMatrix } from '../analysis/focus-matrix';
+import { renderFocusMatrix } from './focus-matrix-view';
+import { FocusDetailModal } from './focus-detail-modal';
 import { inDateRange, landscapeGroups, landscapeGrowth, titleMatches, type LandscapeColour } from '../analysis/landscape-groups';
 import type { DateSource } from '../settings/schema';
 
@@ -499,6 +502,8 @@ export class LandscapeView extends ItemView {
 
 	private async renderStructure(body: HTMLElement, result: AnalysisResult): Promise<void> {
 		const ticket = ++this.ticket;
+		const matrix = body.createDiv();
+		void this.renderStructureFocus(matrix, result, ticket);
 		const loading = body.createEl('p', { cls: 'semantic-atlas-message', text: this.t('structure.loading') });
 		let report;
 		try {
@@ -574,6 +579,30 @@ export class LandscapeView extends ItemView {
 			return report.misplaced.length;
 		});
 		body.createEl('p', { cls: 'semantic-atlas-message', text: this.t('structure.hint') });
+	}
+
+	private async renderStructureFocus(body: HTMLElement, result: AnalysisResult, ticket: number): Promise<void> {
+		if (this.plugin.settings.analysis.axes.length === 0) {
+			body.createEl('h3', { text: this.t('focus.title') });
+			body.createEl('p', { cls: 'semantic-atlas-message', text: this.t('axes.none') });
+			return;
+		}
+		if (this.plugin.index.isReadOnly()) {
+			body.createEl('h3', { text: this.t('focus.title') });
+			body.createEl('p', { cls: 'semantic-atlas-message', text: this.t('axes.needsModel') });
+			return;
+		}
+		const loading = body.createEl('p', { cls: 'semantic-atlas-message', text: this.t('axes.loading') });
+		try {
+			const axes = await this.plugin.analysis.axes();
+			if (ticket !== this.ticket || this.state.tab !== 'structure') return;
+			loading.remove();
+			if (!axes.length) { body.createEl('p', { text: this.t('axes.none') }); return; }
+			const matrix = buildFocusMatrix(result, this.plugin.analysis.vectors(), axes);
+			renderFocusMatrix(body, matrix, result, this.plugin.t, (detail) => new FocusDetailModal(this.app, this.plugin.t, detail).open());
+		} catch (error) {
+			if (ticket === this.ticket && this.state.tab === 'structure') loading.setText(this.t('landscape.error', { message: error instanceof Error ? error.message : String(error) }));
+		}
 	}
 
 	private async renderAxes(body: HTMLElement, result: AnalysisResult): Promise<void> {

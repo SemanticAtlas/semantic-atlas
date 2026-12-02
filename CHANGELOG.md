@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Explore a cluster-by-interest-axis heatmap in Landscape structure, with linked cluster counts, closest-axis counts and mean similarity details.
 - Add a filtered timeline chart and numeric gauges for landscape quality, group centrality and relevance.
 - Keep and display a local history of indexing runs, including processed notes, failures, active time and throughput.
 - A dedicated question view with a visible ribbon shortcut and local source selection before the model request.
