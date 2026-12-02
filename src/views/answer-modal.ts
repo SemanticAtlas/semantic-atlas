@@ -4,6 +4,8 @@ import type SemanticAtlasPlugin from '../main';
 import type { NoteHit } from '../indexing/service';
 import { answerText, llmRequest } from '../llm/client';
 import { answerPrompt, parseAnswer, type AnswerSource } from '../llm/answer';
+import { parseWebSources, webSearchRequest, type WebSource } from '../research/web-search';
+import { ResearchEditModal } from './research-edit-modal';
 
 /** Search remains local; generation is optional and requires an exact-prompt preview. */
 export class AnswerModal extends Modal {
@@ -61,44 +63,15 @@ export class AnswerModal extends Modal {
 				body.createEl('p', { text: t('answer.configure') });
 				return;
 			}
-			const prompt = answerPrompt(this.question, sources);
-			body.createEl('p', { text: t('answer.warning', { url: settings.baseUrl, model: settings.model }) });
-			const details = body.createEl('details');
-			details.open = true;
-			details.createEl('summary', { text: t('hyde.prompt') });
-			details.createEl('pre', { cls: 'semantic-atlas-preview', text: `${prompt.system}\n\n${prompt.user}` });
-			const status = body.createDiv({ attr: { 'aria-live': 'polite' } });
-			new Setting(body).addButton((button) => button.setButtonText(t('answer.send')).setCta().onClick(async () => {
-				if (revision !== this.plugin.index.revision() || files.some(({ file, modified }) => this.app.vault.getFileByPath(file.path) !== file || file.stat.mtime !== modified)) {
-					status.setText(t('answer.changed'));
-					return;
-				}
-				button.setDisabled(true);
-				status.setText(t('llm.waiting'));
-				try {
-					const key = settings.secretId ? this.app.secretStorage.getSecret(settings.secretId) : null;
-					const request = llmRequest(settings, key, prompt);
-					const response = await requestUrl({ ...request, throw: false });
-					if (response.status < 200 || response.status >= 300) throw new Error(`HTTP ${response.status}`);
-					const answer = parseAnswer(answerText(settings.provider, response.json), sources.length);
-					if (this.closed) return;
-					status.empty();
-					status.createEl('p', { text: t('answer.verify') });
-					status.createEl('p', { text: answer.answer });
-					const citations = status.createEl('ol');
-					for (const number of answer.sources) {
-						const item = citations.createEl('li', { attr: { value: String(number) } });
-						this.sourceLink(item, sources[number - 1]!.path);
-					}
-					if (!answer.sources.length) status.createEl('p', { text: t('answer.noCitations') });
-				} catch (error) {
-					if (this.closed) return;
-					this.plugin.log.error('answer generation failed', error);
-					status.setText(t('answer.failed'));
-				} finally {
-					if (!this.closed) button.setDisabled(false);
-				}
-			}));
+			const web = body.createDiv();
+			const generation = body.createDiv();
+			let selectedWeb: WebSource[] = [];
+			const render = (): void => {
+				generation.empty();
+				this.renderGeneration(generation, [...sources, ...selectedWeb], files, revision, settings);
+			};
+			this.renderWebSearch(web, (selected) => { selectedWeb = selected; render(); });
+			render();
 		} catch (error) {
 			if (this.closed) return;
 			this.plugin.log.error('reading answer sources', error);
@@ -107,7 +80,85 @@ export class AnswerModal extends Modal {
 		}
 	}
 
+	private renderWebSearch(body: HTMLElement, onChange: (sources: WebSource[]) => void): void {
+		const t = this.plugin.t;
+		body.createEl('h3', { text: t('research.webTitle') });
+		body.createEl('p', { text: t('research.webDisclosure', { query: this.question }) });
+		const status = body.createDiv({ attr: { 'aria-live': 'polite' } });
+		const button = body.createEl('button', { text: t('research.webSearch') });
+		button.addEventListener('click', () => {
+			const secretId = this.plugin.settings.webSearchSecretId;
+			const key = secretId ? this.app.secretStorage.getSecret(secretId) : null;
+			if (!key) { status.setText(t('research.webConfigure')); return; }
+			button.disabled = true;
+			onChange([]);
+			status.setText(t('research.loading'));
+			void (async () => {
+				try {
+					const response = await requestUrl({ ...webSearchRequest(this.question, key), throw: false });
+					if (response.status < 200 || response.status >= 300) throw new Error(`HTTP ${response.status}`);
+					const results = parseWebSources(response.json);
+					if (this.closed) return;
+					status.empty();
+					const chosen = new Set<WebSource>();
+					if (!results.length) status.createEl('p', { text: t('research.webNone') });
+					for (const source of results) {
+						const label = status.createEl('label', { cls: 'semantic-atlas-research-source' });
+						const checkbox = label.createEl('input', { type: 'checkbox' });
+						label.appendText(` ${source.path} — ${source.excerpt}`);
+						checkbox.addEventListener('change', () => { if (checkbox.checked) chosen.add(source); else chosen.delete(source); onChange([...chosen]); });
+					}
+					onChange([]);
+				} catch (error) {
+					if (!this.closed) { this.plugin.log.error('web research', error); status.setText(t('research.webFailed')); }
+				} finally { if (!this.closed) button.disabled = false; }
+			})();
+		});
+	}
+
+	private renderGeneration(body: HTMLElement, sources: AnswerSource[], files: { file: TFile; modified: number }[], revision: number, settings: typeof this.plugin.settings.llm): void {
+		const t = this.plugin.t;
+		const prompt = answerPrompt(this.question, sources);
+		body.createEl('p', { text: t('answer.warning', { url: settings.baseUrl, model: settings.model }) });
+		const details = body.createEl('details'); details.open = true;
+		details.createEl('summary', { text: t('hyde.prompt') });
+		details.createEl('pre', { cls: 'semantic-atlas-preview', text: `${prompt.system}\n\n${prompt.user}` });
+		const status = body.createDiv({ attr: { 'aria-live': 'polite' } });
+		new Setting(body).addButton((button) => button.setButtonText(t('answer.send')).setCta().onClick(async () => {
+			if (revision !== this.plugin.index.revision() || files.some(({ file, modified }) => this.app.vault.getFileByPath(file.path) !== file || file.stat.mtime !== modified)) { status.setText(t('answer.changed')); return; }
+			button.setDisabled(true);
+			status.setText(t('llm.waiting'));
+			try {
+				const key = settings.secretId ? this.app.secretStorage.getSecret(settings.secretId) : null;
+				const request = llmRequest(settings, key, prompt);
+				const response = await requestUrl({ ...request, throw: false });
+				if (response.status < 200 || response.status >= 300) throw new Error(`HTTP ${response.status}`);
+				const answer = parseAnswer(answerText(settings.provider, response.json), sources.length);
+				if (this.closed || !body.isConnected) return;
+				if (revision !== this.plugin.index.revision() || files.some(({ file, modified }) => this.app.vault.getFileByPath(file.path) !== file || file.stat.mtime !== modified)) { status.setText(t('answer.changed')); return; }
+				status.empty();
+				status.createEl('p', { text: t('answer.verify') });
+				status.createEl('p', { text: answer.answer });
+				const citations = status.createEl('ol');
+				for (const number of answer.sources) this.sourceLink(citations.createEl('li', { attr: { value: String(number) } }), sources[number - 1]!.path);
+				if (!answer.sources.length) status.createEl('p', { text: t('answer.noCitations') });
+				const citationsText = answer.sources.map((number) => `[${number}] ${sources[number - 1]!.path}`).join('\n');
+				status.createEl('button', { text: t('research.editAction') }).addEventListener('click', () => {
+					new ResearchEditModal(this.app, this.plugin, this.question, `${answer.answer}\n\n${citationsText}`, files.map(({ file }) => file.path)).open();
+				});
+			} catch (error) {
+				if (this.closed || !body.isConnected) return;
+				this.plugin.log.error('answer generation failed', error);
+				status.setText(t('answer.failed'));
+			} finally { if (!this.closed && body.isConnected) button.setDisabled(false); }
+		}));
+	}
+
 	private sourceLink(parent: HTMLElement, path: string): void {
+		if (/^https?:\/\//i.test(path)) {
+			parent.createEl('a', { text: path, href: path, cls: 'external-link', attr: { target: '_blank', rel: 'noopener noreferrer' } });
+			return;
+		}
 		const link = parent.createEl('a', { text: path, href: '#', cls: 'internal-link' });
 		link.addEventListener('click', (event) => {
 			event.preventDefault();

@@ -91,6 +91,10 @@ export default class SemanticAtlasPlugin extends Plugin {
 			},
 		});
 		this.addCommand({ id: 'open-semantic-search', name: this.t('commands.openSearch'), callback: () => void this.openSearch() });
+		this.addCommand({ id: 'question-vault', name: this.t('research.command'), callback: () => {
+			new Notice(this.t('research.commandHint'));
+			void this.openSearch();
+		} });
 		this.addCommand({
 			id: 'search-selection-by-meaning',
 			name: this.t('commands.searchSelection'),

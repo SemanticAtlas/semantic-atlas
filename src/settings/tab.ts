@@ -128,14 +128,16 @@ export class SemanticAtlasSettingTab extends PluginSettingTab {
 			.setName(t('settings.llm.provider.name'))
 			.setDesc(t('settings.llm.provider.desc'))
 			.addDropdown((dropdown) => {
-				for (const p of ['off', 'openai', 'ollama'] as LlmProvider[]) dropdown.addOption(p, t(`settings.llm.provider.${p}`));
+				for (const p of ['off', 'openai', 'anthropic', 'ollama'] as LlmProvider[]) dropdown.addOption(p, t(`settings.llm.provider.${p}`));
 				dropdown
 					.setValue(plugin.settings.llm.provider)
 					.setDisabled(readOnly)
 					.onChange(async (value) => {
 						const provider = value as LlmProvider;
-						const baseUrl = plugin.settings.llm.baseUrl || (provider === 'ollama' ? 'http://localhost:11434' : '');
-						await update({ provider, baseUrl });
+						const previous = plugin.settings.llm.baseUrl;
+						const defaultUrls = ['', 'http://localhost:11434', 'https://api.anthropic.com/v1', 'https://api.openai.com/v1'];
+						const baseUrl = defaultUrls.includes(previous) ? (provider === 'ollama' ? 'http://localhost:11434' : provider === 'anthropic' ? 'https://api.anthropic.com/v1' : provider === 'openai' ? 'https://api.openai.com/v1' : '') : previous;
+						await update({ provider, baseUrl, secretId: provider === plugin.settings.llm.provider ? plugin.settings.llm.secretId : '' });
 						this.display();
 					});
 			});
@@ -155,16 +157,23 @@ export class SemanticAtlasSettingTab extends PluginSettingTab {
 				text.setValue(llm.model).setDisabled(readOnly);
 				text.inputEl.addEventListener('blur', () => void update({ model: text.getValue().trim() }));
 			});
-		if (llm.provider === 'openai') {
+		{
 			new Setting(el)
 				.setName(t('settings.llm.key.name'))
 				.setDesc(t('settings.llm.key.desc'))
 				.addComponent((c) =>
 					new SecretComponent(this.app, c).setValue(llm.secretId).onChange((id) => {
-						void update({ secretId: id ?? '' });
+						if (!readOnly) void update({ secretId: id ?? '' });
 					}),
 				);
 		}
+		new Setting(el).setName(t('research.webKey')).setDesc(t('research.webKeyDesc')).addComponent((container) =>
+			new SecretComponent(this.app, container).setValue(plugin.settings.webSearchSecretId).onChange((id) => {
+				if (readOnly) return;
+				plugin.settings.webSearchSecretId = id ?? '';
+				void plugin.saveSettings();
+			}),
+		);
 		const status = el.createEl('p', { cls: 'setting-item-description', attr: { 'aria-live': 'polite' } });
 		new Setting(el)
 			.setName(t('settings.llm.test.name'))

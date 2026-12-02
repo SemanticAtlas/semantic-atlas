@@ -12,7 +12,7 @@ import { DEFAULT_GRAPH_KEYS, readGraphKeys, type GraphKeys } from '../views/grap
 import { readPerformancePreset, type PerformancePreset } from './performance';
 import { CLIPSTRAL_ID } from '../indexing/clipstral-model';
 
-export const SETTINGS_VERSION = 10;
+export const SETTINGS_VERSION = 11;
 
 export const RIBBON_ACTIONS = ['menu', 'explorer', 'localExplorer', 'graph', 'localGraph', 'landscape', 'search', 'related'] as const;
 export type RibbonAction = (typeof RIBBON_ACTIONS)[number];
@@ -95,7 +95,7 @@ export interface AnalysisSettings {
 	judged: Judgement[];
 }
 
-export type LlmProvider = 'off' | 'openai' | 'ollama';
+export type LlmProvider = 'off' | 'openai' | 'anthropic' | 'ollama';
 
 /** Optional language model, off by default. */
 export interface LlmSettings {
@@ -117,6 +117,7 @@ export interface SemanticAtlasSettings {
 	index: IndexSettings;
 	analysis: AnalysisSettings;
 	llm: LlmSettings;
+	webSearchSecretId: string;
 	relatedPreferences: RelatedPreference[];
 	graphKeys: GraphKeys;
 	ribbon: RibbonSettings;
@@ -156,6 +157,7 @@ export const DEFAULT_SETTINGS: Readonly<SemanticAtlasSettings> = Object.freeze({
 	index: DEFAULT_INDEX_SETTINGS,
 	analysis: DEFAULT_ANALYSIS_SETTINGS,
 	llm: DEFAULT_LLM_SETTINGS,
+	webSearchSecretId: '',
 	relatedPreferences: [],
 	graphKeys: DEFAULT_GRAPH_KEYS,
 	ribbon: DEFAULT_RIBBON_SETTINGS,
@@ -204,6 +206,8 @@ const MIGRATIONS: ReadonlyArray<(raw: Raw) => Raw> = [
 		const index = isRecord(raw.index) ? raw.index : {};
 		return { ...raw, version: 10, index: { ...index, performance: index.performance ?? (typeof index.threads === 'number' && index.threads > 0 ? 'custom' : 'auto') } };
 	},
+	// 10 -> 11: keep older devices from overwriting the search secret reference and provider choice.
+	(raw) => ({ ...raw, version: 11 }),
 ];
 
 const bool = (v: unknown, d: boolean): boolean => (typeof v === 'boolean' ? v : d);
@@ -276,12 +280,13 @@ const normalize = (raw: Raw): SemanticAtlasSettings => ({
 	index: normalizeIndex(raw.index),
 	analysis: normalizeAnalysis(raw.analysis),
 	llm: normalizeLlm(raw.llm),
+	webSearchSecretId: str(raw.webSearchSecretId, ''),
 	relatedPreferences: readRelatedPreferences(raw.relatedPreferences),
 	graphKeys: readGraphKeys(raw.graphKeys),
 	ribbon: Object.fromEntries(RIBBON_ACTIONS.map((key) => [key, bool(isRecord(raw.ribbon) ? raw.ribbon[key] : undefined, DEFAULT_RIBBON_SETTINGS[key])])) as RibbonSettings,
 });
 
-const PROVIDERS: readonly LlmProvider[] = ['off', 'openai', 'ollama'];
+const PROVIDERS: readonly LlmProvider[] = ['off', 'openai', 'anthropic', 'ollama'];
 
 const normalizeLlm = (raw: unknown): LlmSettings => {
 	const r = isRecord(raw) ? raw : {};

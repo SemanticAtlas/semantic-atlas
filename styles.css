@@ -1001,6 +1001,20 @@
 	font-size: var(--font-ui-smaller);
 }
 
+.semantic-atlas-research-source {
+	display: block;
+	margin-block: var(--size-4-2);
+	overflow-wrap: anywhere;
+}
+
+.semantic-atlas-diff-added {
+	color: var(--text-success);
+}
+
+.semantic-atlas-diff-removed {
+	color: var(--text-error);
+}
+
 .semantic-atlas-explorer-mode {
 	display: flex;
 	flex-direction: column;

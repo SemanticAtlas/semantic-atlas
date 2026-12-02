@@ -97,3 +97,22 @@ describe('names with a summary', () => {
 		expect(namedClusters(result, names).get(1)?.summary).toBe('Notes about jazz.');
 	});
 });
+
+describe('additional language model protocols', () => {
+	it('uses the Anthropic messages API and a secret API key', () => {
+		const settings = { provider: 'anthropic' as const, baseUrl: 'https://api.anthropic.com/v1', model: 'test', secretId: 'key' };
+		const request = llmRequest(settings, 'secret', { system: 'system', user: 'question' });
+		expect(request.url).toBe('https://api.anthropic.com/v1/messages');
+		expect(request.headers['x-api-key']).toBe('secret');
+		expect(JSON.parse(request.body)).toMatchObject({ model: 'test', system: 'system', messages: [{ role: 'user', content: 'question' }] });
+		expect(answerText('anthropic', { content: [{ type: 'text', text: '{"answer":"ok"}' }] })).toBe('{"answer":"ok"}');
+	});
+	it('allows a bearer key for an Ollama cloud endpoint', () => {
+		const request = llmRequest({ provider: 'ollama', baseUrl: 'https://ollama.com', model: 'test', secretId: 'key' }, 'secret', { system: 'system', user: 'question' });
+		expect(request.headers.Authorization).toBe('Bearer secret');
+		expect(request.url).toBe('https://ollama.com/api/chat');
+		expect(JSON.parse(request.body)).not.toHaveProperty('format');
+		const localCloud = llmRequest({ provider: 'ollama', baseUrl: 'http://localhost:11434', model: 'gpt-oss:120b-cloud', secretId: '' }, null, { system: 'system', user: 'question' });
+		expect(JSON.parse(localCloud.body)).not.toHaveProperty('format');
+	});
+});

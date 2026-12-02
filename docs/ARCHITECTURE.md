@@ -63,11 +63,12 @@ The link graph uses `RelationsView` from `@semanticatlas/core`. The engine's Web
 An abridged example (omitted fields use their defaults):
 
 ```json
-{ "version": 10, "debug": false, "index": { "enabled": false, "onMobile": false, "threads": 0, "performance": "auto", "model": "granite-r2-q8_0" }, "analysis": { "resolution": 1, "axes": [{ "name": "Music", "description": "instruments, jazz, concerts" }], "names": [{ "name": "My name", "anchors": ["Music/Jazz.md", "Music/Bebop.md"] }], "dateSource": "modified", "judged": [] }, "llm": { "provider": "off", "baseUrl": "", "model": "", "secretId": "" } }
+{ "version": 11, "debug": false, "index": { "enabled": false, "onMobile": false, "threads": 0, "performance": "auto", "model": "granite-r2-q8_0" }, "analysis": { "resolution": 1, "axes": [{ "name": "Music", "description": "instruments, jazz, concerts" }], "names": [{ "name": "My name", "anchors": ["Music/Jazz.md", "Music/Bebop.md"] }], "dateSource": "modified", "judged": [] }, "llm": { "provider": "off", "baseUrl": "", "model": "", "secretId": "" }, "webSearchSecretId": "" }
 ```
 
 - `version` (integer): schema version. Missing means version 0, migrated to 1 with the fields kept; version 1 is migrated to 2 by adding `index` with its defaults, and version 2 to 3 by adding `analysis`. `analysis.names` holds the names given by hand, each with the paths of the most central notes of its cluster (cluster identifiers are local to a device).
 - Version 10 adds `index.performance`; previously chosen nonzero thread counts migrate to the `custom` preset. Automatic defaults are evaluated separately on each device.
+- Version 11 adds an optional Brave Search secret reference and the Anthropic API provider; the secret itself is held by Obsidian, not in this file.
 - A version newer than the installed plugin is read but never overwritten, so a downgrade does not destroy settings.
 - A field of the wrong type is replaced by its default, and the corrected file is saved.
 - When `data.json` changes on disk (for example after a sync), the settings are reloaded.
