@@ -4,7 +4,7 @@
  * snapshot in the index database, so that identifiers, names and the map stay stable.
  */
 import { TFile, getAllTags, requestUrl, type App } from 'obsidian';
-import { namingPrompt, pairKey, parseNaming, scoreAxes, tokenize, type NamingPrompt, type ParsedNaming } from '@semanticatlas/core';
+import { namingPrompt, pairKey, parseNaming, scoreAxes, type NamingPrompt, type ParsedNaming } from '@semanticatlas/core';
 import { AnalysisClient, type AnalysisResult, type Axis, type ProjectionMethod, type ProjectionResult, type StructureReport } from '@semanticatlas/core';
 import engineWasm from '@semanticatlas/engine/engine.wasm';
 import analysisWorkerCode from 'virtual:analysis-worker';
@@ -15,9 +15,11 @@ import { answerText, llmRequest } from '../llm/client';
 import { categoryValues, sharedWords, type NoteFacts } from '../explorer/variables';
 import { collectRelations } from '../adapter/collect';
 import { linkResolver, readNotes } from '../adapter/vault';
-import { docOf, type NoteDoc } from './docs';
+import { collectAnalysisDocuments } from './document-collection';
+import { readAnalysisDocument } from '../adapter/analysis-documents';
 import { applyNames, nameCluster, namedClusters, toPrevious, toSnapshot } from './snapshot';
 import { dateFromSource } from './dates';
+import { restoreProjection, selectVectors } from './projection-vectors';
 
 export type AnalysisPhase = 'idle' | 'waiting' | 'running' | 'ready' | 'skipped' | 'error';
 
@@ -178,31 +180,10 @@ export class AnalysisService {
 	 * positions when they cover most of them.
 	 */
 	async project(ids: readonly string[], method: ProjectionMethod, previous?: ReadonlyMap<string, readonly number[]>, dims: 2 | 3 = 2): Promise<ProjectionResult> {
-		const all = this.deps.index.noteVectors();
-		const row = new Map(all.ids.map((id, i) => [id, i]));
-		const kept = ids.filter((id) => row.has(id));
-		const vectors = new Float32Array(kept.length * all.dims);
-		kept.forEach((id, r) => {
-			const i = row.get(id)!;
-			vectors.set(all.vectors.subarray(i * all.dims, (i + 1) * all.dims), r * all.dims);
-		});
+		const selected = selectVectors(this.deps.index.noteVectors(), ids);
 		const client = await this.engineClient();
-		const { projection } = await client.project({ ids: kept, vectors, dims: all.dims }, previous ? { method, seed: 1, previous, dims } : { method, seed: 1, dims });
-		if (kept.length === ids.length) return projection;
-		// Notes no longer indexed: placed at the centre (rare: the index changed meanwhile).
-		const at = new Map(kept.map((id, r) => [id, r]));
-		const x = new Float32Array(ids.length);
-		const y = new Float32Array(ids.length);
-		const z = new Float32Array(dims === 3 ? ids.length : 0);
-		ids.forEach((id, i) => {
-			const r = at.get(id);
-			if (r !== undefined) {
-				x[i] = projection.x[r]!;
-				y[i] = projection.y[r]!;
-				if (dims === 3) z[i] = projection.z[r]!;
-			}
-		});
-		return { ...projection, x, y, z };
+		const { projection } = await client.project(selected, previous ? { method, seed: 1, previous, dims } : { method, seed: 1, dims });
+		return restoreProjection(ids, selected.ids, projection, dims);
 	}
 
 	/**
@@ -217,32 +198,8 @@ export class AnalysisService {
 	private async analyse(subset?: ReadonlySet<string>): Promise<{ result: AnalysisResult; ms: number }> {
 		const { app, index } = this.deps;
 		const all = index.noteVectors();
-		const keep = subset ? all.ids.map((id) => subset.has(id)) : null;
-		const ids = keep ? all.ids.filter((_, i) => keep[i]) : all.ids;
-		const dims = all.dims;
-		let vectors = all.vectors;
-		if (keep) {
-			vectors = new Float32Array(ids.length * dims);
-			let row = 0;
-			keep.forEach((k, i) => {
-				if (k) vectors.set(all.vectors.subarray(i * dims, (i + 1) * dims), dims * row++);
-			});
-		}
-		const docs: NoteDoc[] = [];
-		const tags: string[][] = [];
-		const texts = new Map<string, string>();
-		const docFreq = new Map<string, number>();
-		for (const id of ids) {
-			const file = app.vault.getFileByPath(id);
-			const cache = file ? app.metadataCache.getFileCache(file) : null;
-			const content = file ? await app.vault.cachedRead(file) : '';
-			const doc = docOf(file?.basename ?? id, cache ?? null, content, MAX_TEXT);
-			docs.push(doc);
-			tags.push((cache ? (getAllTags(cache) ?? []) : []).map((t) => t.replace(/^#/, '')));
-			const text = `${doc.title}\n${doc.text ?? ''}`;
-			texts.set(id, text);
-			for (const w of new Set(tokenize(text))) docFreq.set(w, (docFreq.get(w) ?? 0) + 1);
-		}
+		const { ids, vectors, dims } = subset ? selectVectors(all, all.ids.filter((id) => subset.has(id))) : all;
+		const { docs, tags, texts, docFreq } = await collectAnalysisDocuments(ids, (id) => readAnalysisDocument(app, id), MAX_TEXT);
 		if (!subset) {
 			this.texts = texts;
 			this.docFreq = docFreq;

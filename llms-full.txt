@@ -216,6 +216,7 @@ This page describes the code as it is. The target architecture is in [SPEC.md, s
 | `src/adapter/vault.ts` | Reads links, embeds and front-matter links from `metadataCache`; link resolver | yes |
 | `src/views/relations.ts` | Link graph view (`ItemView`), state saved with `getState`/`setState` | yes |
 | `src/adapter/note-input.ts` | Note content + metadata cache to the core's `NoteInput` (offsets without front matter, sections, link spans, dates) | no |
+| `src/adapter/analysis-documents.ts` | Reads the note content and metadata used to prepare an analysis | yes |
 | `src/indexing/snapshot.ts` | Snapshot of the index shared with phones and tablets (int8 vectors, JSON shards, manifest) | no |
 | `src/indexing/snapshot-io.ts` | Reads and writes snapshot files through a narrow storage interface | no |
 | `src/indexing/plan.ts` | Exclusions, order of work, settings hash | no |
@@ -225,6 +226,7 @@ This page describes the code as it is. The target architecture is in [SPEC.md, s
 | `src/analysis/snapshot.ts`, `quality.ts`, `tables.ts`, `docs.ts` | Snapshot of an analysis and names given by hand, quality report, tables over time and against axes, text used for names | no |
 | `src/analysis/service.ts` | Runs the analysis in its worker after indexing, keeps the result and snapshot, renames clusters, embeds the axes | yes |
 | `src/analysis/ports.ts` | Small index contract used by the analysis | no |
+| `src/analysis/document-collection.ts`, `projection-vectors.ts` | Prepare analysis documents and projection matrices independently of Obsidian | no |
 | `src/analysis/time-details.ts`, `src/views/time-table.ts`, `src/views/time-detail-modal.ts` | Timeline selection, table rendering and detail dialog | model: no; views: yes |
 | `src/views/landscape.ts` | Landscape view: map, clusters, over time, structure, axes, quality panel | yes |
 | `src/llm/client.ts` | Requests to the optional language model (OpenAI-compatible or Ollama) and reading of the answer | no |
