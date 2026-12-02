@@ -71,6 +71,8 @@ export interface IndexState {
 	ratePerSecond: number | null;
 	/** Results received from the worker in the current batch, not yet committed. */
 	batch?: { processed: number; total: number } | null;
+	/** Indicative remaining active time, or null until enough work has been measured. */
+	etaSeconds?: number | null;
 }
 
 const VAULT_KEY = 'semantic-atlas-vault-key';
@@ -197,6 +199,7 @@ export class IndexingService {
 	restartForConfiguration(): void {
 		if (this.running || this.state.phase === 'loading' || this.state.phase === 'scanning') {
 			this.configurationRestartPending = true;
+			this.set({ etaSeconds: null });
 			return;
 		}
 		void this.start();
@@ -350,7 +353,7 @@ export class IndexingService {
 
 	pause(): void {
 		this.paused = true;
-		if (this.state.phase === 'indexing') this.set({ phase: 'paused' });
+		if (this.state.phase === 'indexing') this.set({ phase: 'paused', etaSeconds: null });
 	}
 
 	resume(): void {
@@ -626,7 +629,7 @@ export class IndexingService {
 		const store = this.store;
 		try {
 			this.rate.reset();
-			this.set({ phase: 'scanning', done: 0, total: 0, ratePerSecond: null, batch: null });
+			this.set({ phase: 'scanning', done: 0, total: 0, ratePerSecond: null, batch: null, etaSeconds: null });
 			const files = this.app.vault.getMarkdownFiles().filter((f) => this.eligible(f));
 			const facts: { id: string; hash: string; mtime: number }[] = [];
 			for (const file of files) {
@@ -664,7 +667,7 @@ export class IndexingService {
 			this.rate.reset();
 		}
 		this.pending.add(path);
-		this.set(newPass ? { done: 0, total: 1, ratePerSecond: null } : { total: this.state.total + 1 });
+		this.set(newPass ? { done: 0, total: 1, ratePerSecond: null, etaSeconds: null } : { total: this.state.total + 1 });
 		void this.drain();
 	}
 
@@ -682,11 +685,18 @@ export class IndexingService {
 		const generation = this.generation;
 		const client = this.client;
 		const store = this.store;
+		let activeBatchStart: number | null = null;
+		const etaTimer = window.setInterval(() => {
+			if (generation !== this.generation || this.stopped || this.state.phase !== 'indexing' || this.configurationRestartPending || activeBatchStart === null) return;
+			const remaining = this.state.total - this.state.done;
+			this.set({ etaSeconds: this.rate.estimateSeconds(remaining, performance.now() - activeBatchStart) });
+		}, 10_000);
 		try {
 			while (this.pending.size > 0 && !this.paused && !this.stopped && generation === this.generation && !this.configurationRestartPending) {
 				this.set({ phase: 'indexing' });
 				const batchStartedAt = Date.now();
 				const batchStart = performance.now();
+				activeBatchStart = batchStart;
 				const batch = [...this.pending].slice(0, BATCH);
 				for (const id of batch) this.pending.delete(id);
 				const inputs: { input: NoteInput; hash: string; content: string; title: string }[] = [];
@@ -737,7 +747,10 @@ export class IndexingService {
 				const activeMs = performance.now() - batchStart;
 				this.rate.record(records.length, activeMs);
 				this.getHistory().record(this.spec.id, records.length, Math.max(0, inputs.length - records.length), activeMs, this.raw.size, batchStartedAt);
-				this.set({ done: this.state.done + batch.length, ratePerSecond: this.rate.perSecond(), batch: null });
+				activeBatchStart = null;
+				const done = this.state.done + batch.length;
+				this.set({ done, ratePerSecond: this.rate.perSecond(), batch: null,
+					etaSeconds: this.paused || this.configurationRestartPending ? null : this.rate.estimateSeconds(this.state.total - done) });
 			}
 			if (!this.stopped && generation === this.generation && !this.configurationRestartPending) {
 				const phase = this.paused && this.pending.size > 0 ? 'paused' : 'ready';
@@ -748,6 +761,7 @@ export class IndexingService {
 		} catch (error) {
 			if (!this.stopped && generation === this.generation) this.fail(error);
 		} finally {
+			window.clearInterval(etaTimer);
 			if (generation === this.generation) {
 				this.running = false;
 				if (this.configurationRestartPending && !this.stopped) {

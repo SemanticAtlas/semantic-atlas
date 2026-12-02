@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createTranslator } from '../src/i18n';
 import type { IndexState } from '../src/indexing/service';
-import { IndexProgress, formatIndexRate } from '../src/views/index-progress';
+import { IndexProgress, formatIndexEta, formatIndexRate } from '../src/views/index-progress';
 
 class Element {
 	hidden = false;
@@ -31,6 +31,27 @@ describe('index progress', () => {
 		expect(formatIndexRate(0.5, t)).toContain('30');
 		expect(formatIndexRate(0.5, t)).toContain('/min');
 		expect(formatIndexRate(1 / 3600, t)).toContain('/h');
+	});
+
+	it('formats approximate remaining time and handles unavailable estimates', () => {
+		const t = createTranslator('fr');
+		expect(formatIndexEta(null, t)).toBe('');
+		expect(formatIndexEta(Infinity, t)).toBe('');
+		expect(formatIndexEta(30, t)).toContain('moins d’une minute');
+		expect(formatIndexEta(61, t)).toContain('environ 2 min');
+		expect(formatIndexEta(3660, t)).toContain('environ 1 h 5 min');
+		expect(formatIndexEta(86300, t)).toContain('environ 1 j');
+	});
+
+	it('shows the indicative estimate and its caveat only during indexing', () => {
+		const root = new Element();
+		const progress = new IndexProgress(root as unknown as HTMLElement, createTranslator('fr'));
+		const [, text, bar] = root.children as [Element, Element, Element];
+		progress.update({ ...state, phase: 'indexing', done: 3, total: 10, etaSeconds: 120 });
+		expect(text.textContent).toContain('temps restant estimé : environ 2 min');
+		expect(bar.attributes.get('aria-label')).toContain('Estimation indicative');
+		progress.update({ ...state, phase: 'paused', done: 3, total: 10, etaSeconds: 120 });
+		expect(text.textContent).not.toContain('temps restant');
 	});
 
 	it('shows live, accessible progress and clears stale error and activity states', () => {

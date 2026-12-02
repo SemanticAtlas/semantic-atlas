@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Platform, TFile, type App } from 'obsidian';
 import type { EmbeddedNote, NoteInput, NoteRecord } from '@semanticatlas/core';
 import { DEFAULT_SETTINGS } from '../src/settings/schema';
@@ -9,6 +9,8 @@ import { AnalysisService, type AnalysisDeps } from '../src/analysis/service';
 import { CLIPSTRAL_ID } from '../src/indexing/clipstral-model';
 import type { DesktopProvider } from '../src/indexing/desktop-provider';
 import type { WorkerLike } from '@semanticatlas/core';
+
+beforeEach(() => { vi.stubGlobal('window', globalThis); });
 
 const mocks = vi.hoisted(() => ({
 	modelStore: vi.fn(),

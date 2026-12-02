@@ -128,6 +128,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Show an indicative remaining indexing time based on recent batches, updated while a batch is running.
+
 - Focus the map on a selected note with animated zoom, highlight existing connections, and show optional weak semantic connections with cosine similarity percentages in 2D and 3D.
 - Explore a cluster-by-interest-axis heatmap in Landscape structure, with linked cluster counts, closest-axis counts and mean similarity details.
 - Add a filtered timeline chart and numeric gauges for landscape quality, group centrality and relevance.
@@ -654,6 +656,8 @@ On a phone or tablet, Qwen3 and Clipstral are not offered and granite is used fo
 ## Progress and performance
 
 The desktop status bar and the Semantic Atlas ribbon icon show activity while loading the model, checking notes or indexing. The plugin settings, related notes, semantic search, landscape and explorer also show progress, including on mobile: once checking finishes, the bar includes notes already up to date as well as notes processed in this pass. Once measurable, the rate shows successfully stored notes per second, minute or hour, averaged over active batch work; time paused or between batches is excluded. It is an average, not a live estimate. The settings also show the model actually used by the active index, which may temporarily differ from a newly synchronized choice. The current batch shows how many notes the worker has processed but not yet saved; the main count advances only after the batch is stored. One long note can take much longer than the average. Download progress uses bytes; checking notes has an indeterminate indicator. The animation respects reduced-motion preferences.
+
+During indexing, an indicative remaining time appears once at least eight notes and ten seconds of completed batch work have been measured. It uses up to the last 20 batches and is refreshed during a long batch, so it can increase when progress slows. Note size and device load vary, so it is not a deadline. Checking, model loading or download, pauses and subsequent landscape analysis are excluded. The estimate disappears while paused and is recalculated when work resumes.
 
 The local index is saved in IndexedDB as each batch completes. After restarting Obsidian, the plugin checks note content and resumes with changed or unfinished notes; the interrupted batch can be repeated. A model or passage configuration not previously indexed, cleared local data or browser storage eviction requires rebuilding. Existing indexes for other configurations are preserved and reused when compatible. Checking all notes can take time even when they do not need embedding.
 
