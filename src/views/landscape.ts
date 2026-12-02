@@ -11,6 +11,9 @@ import { installGraphKeyboard } from './graph-keyboard';
 import type { MessageKey } from '../i18n';
 import { qualityReport } from '../analysis/quality';
 import { axisTable } from '../analysis/tables';
+import { TimeDetails } from '../analysis/time-details';
+import { TimeDetailModal } from './time-detail-modal';
+import { renderTimeTable } from './time-table';
 import { inDateRange, landscapeGroups, landscapeGrowth, titleMatches, type LandscapeColour } from '../analysis/landscape-groups';
 import type { DateSource } from '../settings/schema';
 
@@ -456,32 +459,11 @@ export class LandscapeView extends ItemView {
 		const allowed = new Set([...result.notes.keys()].filter((id) => titleMatches(this.app.vault.getFileByPath(id)?.basename ?? id, this.state.filter) && inDateRange(dates.get(id), this.state.from, this.state.to)));
 		const groups = landscapeGroups(result, this.state.colour, this.plugin.analysis.vectors(), axes, this.t('explorer.missing'));
 		const table = landscapeGrowth(groups, dates, this.state.period, allowed);
-		if (table.periods.length === 0) {
-			body.createEl('p', { text: this.t('time.noDates') });
-			return;
-		}
-		const wrap = body.createDiv({ cls: 'semantic-atlas-table-wrap' });
-		const el = wrap.createEl('table', { cls: 'semantic-atlas-growth' });
-		el.createEl('caption', { text: this.t('time.caption') });
-		const headRow = el.createEl('thead').createEl('tr');
-		headRow.createEl('th', { text: this.t('time.cluster'), attr: { scope: 'col' } });
-		for (const p of table.periods) headRow.createEl('th', { text: p, attr: { scope: 'col' } });
-		headRow.createEl('th', { text: this.t('time.undated'), attr: { scope: 'col' } });
-		const tbody = el.createEl('tbody');
-		for (const row of table.rows) {
-			const tr = tbody.createEl('tr');
-			tr.style.setProperty('--sa-swatch', colourOf(row.id));
-			const th = tr.createEl('th', { attr: { scope: 'row' } });
-			th.createSpan({ cls: 'semantic-atlas-swatch', attr: { 'aria-hidden': 'true' } });
-			th.appendText(row.name);
-			row.counts.forEach((count, i) => {
-				const td = tr.createEl('td', { attr: { title: this.t('time.cell', { count, period: table.periods[i]! }) } });
-				const bar = td.createDiv({ cls: 'semantic-atlas-bar' });
-				bar.style.setProperty('--sa-share', String(table.max > 0 ? count / table.max : 0));
-				td.createSpan({ cls: 'semantic-atlas-count', text: count > 0 ? String(count) : '' });
-			});
-			tr.createEl('td', { text: row.undated > 0 ? String(row.undated) : '' });
-		}
+		if (table.periods.length === 0) body.createEl('p', { text: this.t('time.noDates') });
+		const details = new TimeDetails(groups, dates, this.state.period, allowed);
+		renderTimeTable(body, table, this.plugin.t, (group, period) => {
+			new TimeDetailModal(this.app, this.plugin, { result, groups, mode: this.state.colour, details, group, period }).open();
+		});
 	}
 
 	// ---- axes -----------------------------------------------------------------------------

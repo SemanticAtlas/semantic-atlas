@@ -573,6 +573,17 @@
 	height: calc(var(--sa-share) * 100%);
 	background: var(--sa-swatch);
 	opacity: 0.55;
+	pointer-events: none;
+}
+
+.semantic-atlas-growth .semantic-atlas-time-link {
+	background: transparent;
+	box-shadow: none;
+	color: var(--text-accent);
+	font: inherit;
+	height: auto;
+	padding: 0;
+	text-decoration: underline;
 }
 
 .semantic-atlas-count {

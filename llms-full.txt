@@ -119,6 +119,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Explore the notes behind timeline groups, periods and individual counts, with group terms and period breakdowns.
+- Click a suggested link in the 2D explorer, or use its suggestion card, to add it to a chosen note property.
 - Map and timeline colouring by cluster, nearest interest axis or relevance centile, plus a shared title filter and an inclusive date range for the timeline.
 - Experimental desktop Clipstral text indexing via the optional desktop companion and an explicitly configured local core runtime, with per-device paths and consent.
 - A read-only vault statistics view for note content, metadata and distributions, plus indexing throughput in the progress display.
@@ -337,9 +339,10 @@ Pairs of notes close in meaning that are not linked, with their reasons: similar
 
 Before ranking them, the score is **checked on your own links**: 20 % of them are hidden, and the panel tells whether the score finds them again better when it also counts shared neighbours and tags than with similarity alone. The combination is used only when it clearly wins (at least 0.02 of AUC, without losing precision); with fewer than about 150 links there is not enough to check, and similarity alone is used. See the core's `docs/LINKS.md` and [METRICS.md](METRICS.md).
 
-Three actions:
+Actions:
 
 - **Link** adds a link to the second note on a new line at the end of the first one, in your link format;
+- **Add to property** lets you choose which note to update and the property name (default `see also`). It adds a wikilink to a list, preserving existing text values; it refuses duplicates or incompatible property types. You can also click a dashed suggested link on the 2D map to open this dialog. The suggestion panel provides the same action without using the pointer;
 - **Not related** and **Ignore** hide the pair.
 
 Your decisions are saved in the plugin's settings (they follow renamed notes) and the pair is never suggested again. Near duplicates are listed in the landscape's quality panel, not here. In a bilingual vault, a note and its translation often come first: link them if you wish.
@@ -371,7 +374,7 @@ Run **Open the landscape**. The analysis runs by itself in the background a few 
 |---|---|
 | **Map** | Every note as a point; close points have close meanings. Colour by cluster, nearest interest axis, or relevance centile band. Click a note to open it; select a group in the legend to show it alone; filter by title words. Zoom with the wheel or pinch, move by dragging; the arrow keys move between notes and Enter opens one. The list under the map gives the same content to the keyboard and screen readers. Positions start from the previous ones, so the map changes little when a few notes change. |
 | **Clusters** | One card per cluster: its name, size, stability, the notes that connect it to other clusters, its distinctive terms and its most central notes. The pencil button renames it; a name given by hand can be given back to the keyword name. |
-| **Over time** | Notes per group and per year, quarter or month, grouped by the same colour choices as the map. Filter by title and an inclusive start and end date; dates and periods use UTC. When a date bound is set, undated notes are excluded. Choose file creation, file modification, or a named note property such as `created` or `updated` directly in the view. The default follows the plugin setting. Missing or invalid property dates are counted as undated rather than replaced by file dates. |
+| **Over time** | Notes per group and per year, quarter or month, grouped by the same colour choices as the map. Select a group for its notes and, for clusters, its characteristic terms and stability; select a period for its notes and group breakdown; select a number for the notes at that intersection. These details follow the current filters. Filter by title and an inclusive start and end date; dates and periods use UTC. When a date bound is set, undated notes are excluded. Choose file creation, file modification, or a named note property such as `created` or `updated` directly in the view. The default follows the plugin setting. Missing or invalid property dates are counted as undated rather than replaced by file dates. |
 | **Structure** | Does your organisation follow the meaning? The agreement (AMI, ARI) between the clusters by meaning, the communities of your links, your folders and your main tags; whether the links follow the clusters more than random links with the same degrees would (z-score); clusters never linked inside, folders spread over several clusters, and notes far from their folder. These lists invite a look; they never move or change a note. |
 | **Axes** | For each interest axis declared in the settings, how close each cluster is (mean centile of its notes) and the notes closest to the axis. |
 

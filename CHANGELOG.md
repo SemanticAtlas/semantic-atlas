@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Explore the notes behind timeline groups, periods and individual counts, with group terms and period breakdowns.
+- Click a suggested link in the 2D explorer, or use its suggestion card, to add it to a chosen note property.
 - Map and timeline colouring by cluster, nearest interest axis or relevance centile, plus a shared title filter and an inclusive date range for the timeline.
 - Experimental desktop Clipstral text indexing via the optional desktop companion and an explicitly configured local core runtime, with per-device paths and consent.
 - A read-only vault statistics view for note content, metadata and distributions, plus indexing throughput in the progress display.

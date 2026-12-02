@@ -76,9 +76,10 @@ Pairs of notes close in meaning that are not linked, with their reasons: similar
 
 Before ranking them, the score is **checked on your own links**: 20 % of them are hidden, and the panel tells whether the score finds them again better when it also counts shared neighbours and tags than with similarity alone. The combination is used only when it clearly wins (at least 0.02 of AUC, without losing precision); with fewer than about 150 links there is not enough to check, and similarity alone is used. See the core's `docs/LINKS.md` and [METRICS.md](METRICS.md).
 
-Three actions:
+Actions:
 
 - **Link** adds a link to the second note on a new line at the end of the first one, in your link format;
+- **Add to property** lets you choose which note to update and the property name (default `see also`). It adds a wikilink to a list, preserving existing text values; it refuses duplicates or incompatible property types. You can also click a dashed suggested link on the 2D map to open this dialog. The suggestion panel provides the same action without using the pointer;
 - **Not related** and **Ignore** hide the pair.
 
 Your decisions are saved in the plugin's settings (they follow renamed notes) and the pair is never suggested again. Near duplicates are listed in the landscape's quality panel, not here. In a bilingual vault, a note and its translation often come first: link them if you wish.
