@@ -25,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add an optional desktop MCP companion with local authenticated access, folder permissions and human-reviewed note edits.
+
 - Show an indicative remaining indexing time based on recent batches, updated while a batch is running.
 
 - Focus the map on a selected note with animated zoom, highlight existing connections, and show optional weak semantic connections with cosine similarity percentages in 2D and 3D.

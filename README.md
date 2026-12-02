@@ -95,3 +95,8 @@ Documentation for tools and language models: [`llms.txt`](llms.txt), [`llms-full
 ## License
 
 [MIT](LICENSE) © Sébastien Celles. Part of the [Semantic Atlas](https://github.com/SemanticAtlas) project.
+
+
+### Optional local MCP companion
+
+A separate desktop-only companion lets MCP clients search authorized notes and propose edits for review. It starts stopped, defaults to read-only access and requires an Obsidian secret. See the [companion setup and security notes](companion/README.md).

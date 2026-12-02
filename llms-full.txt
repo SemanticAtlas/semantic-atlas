@@ -99,6 +99,11 @@ Documentation for tools and language models: [`llms.txt`](llms.txt), [`llms-full
 [MIT](LICENSE) © Sébastien Celles. Part of the [Semantic Atlas](https://github.com/SemanticAtlas) project.
 
 
+### Optional local MCP companion
+
+A separate desktop-only companion lets MCP clients search authorized notes and propose edits for review. It starts stopped, defaults to read-only access and requires an Obsidian secret. See the [companion setup and security notes](companion/README.md).
+
+
 <!-- CHANGELOG.md -->
 
 # Changelog
@@ -127,6 +132,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Clarify optional HyDE network disclosure and current multilingual evaluation limits.
 
 ### Added
+
+- Add an optional desktop MCP companion with local authenticated access, folder permissions and human-reviewed note edits.
 
 - Show an indicative remaining indexing time based on recent batches, updated while a batch is running.
 

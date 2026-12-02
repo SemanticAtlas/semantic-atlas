@@ -28,6 +28,7 @@ import { StatisticsView, VIEW_TYPE_STATISTICS } from './views/statistics';
 import { ResearchView, VIEW_TYPE_RESEARCH } from './views/research';
 import { CLIPSTRAL_ID } from './indexing/clipstral-model';
 import { isDesktopProvider, PROVIDER_DISCOVER, PROVIDER_OFFER, PROVIDER_WITHDRAW } from './indexing/desktop-provider';
+import { createReadApi, READ_API_DISCOVER } from './integration/read-api';
 
 export default class SemanticAtlasPlugin extends Plugin {
 	override settings: SemanticAtlasSettings = { ...DEFAULT_SETTINGS };
@@ -162,6 +163,9 @@ export default class SemanticAtlasPlugin extends Plugin {
 				return true;
 			},
 		});
+		this.registerEvent(events.on(READ_API_DISCOVER, (offer: unknown) => {
+			if (typeof offer === 'function') (offer as (api: ReturnType<typeof createReadApi>) => void)(createReadApi(this.index));
+		}));
 		this.analysis = new AnalysisService({
 			app: this.app,
 			index: this.index,
