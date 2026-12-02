@@ -10,6 +10,12 @@ From an indexed open note, choose **Open local semantic graph** in the editor me
 
 When you move from a note or another Semantic Atlas graph to the explorer, the current note is selected. In a local semantic graph, double-clicking a note already open in an editor switches to the complete explorer and selects it; otherwise it opens the note. A notice explains when a filter or the index prevents the note from being shown.
 
+## Focus on a note
+
+Click a node to select it and animate the camera towards it, in 2D or 3D. A closer zoom you chose is retained; reduced-motion preferences are respected. **Show everything** restores the whole map.
+
+The selected note's existing links are highlighted. **Weak semantic connections**, enabled by default, also draws dashed lines to its nearest indexed neighbours that do not already have an explicit link, embed or property connection. Labels show cosine similarity as a percentage (−100 % to 100 %), not a probability that the notes should be linked. The same scores are available in the note panel. They depend on the embedding model; they are not saved to your notes. Turn the option off to hide them. The existing **Suggested** links and their review remain separate.
+
 ## Layouts
 
 - **t-SNE**, **UMAP** and **PaCMAP**: projections of the notes' vectors, computed on your device in a background worker (about 1 to 3 seconds for 500 notes). Each one is computed once per analysis and level; after a new analysis, it starts from the previous map and is aligned on it, so that the map changes little when a few notes change. Above 5,000 notes, a sample is projected and the other notes are placed among their neighbours.

@@ -465,6 +465,8 @@ export const fr: Record<MessageKey, string> = {
 	"explorer.size.activity": "Activité récente",
 	"explorer.size.fixed": "Taille fixe",
 	"explorer.fit": "Tout voir",
+	"explorer.weakLinks": "Liaisons sémantiques faibles",
+	"explorer.weakHelp": "Les pointillés indiquent la similarité cosinus, pas une probabilité qu’un lien doive exister.",
 	"explorer.edges": "Liens affichés",
 	"explorer.edge.link": "Liens",
 	"explorer.edge.embed": "Intégrations",

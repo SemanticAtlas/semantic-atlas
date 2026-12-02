@@ -462,6 +462,8 @@ export const en = {
 	"explorer.size.activity": "Recent activity",
 	"explorer.size.fixed": "Same size",
 	"explorer.fit": "Show everything",
+	"explorer.weakLinks": "Weak semantic connections",
+	"explorer.weakHelp": "Dashed lines show cosine similarity, not a probability that a link should exist.",
 	"explorer.edges": "Links shown",
 	"explorer.edge.link": "Links",
 	"explorer.edge.embed": "Embeds",

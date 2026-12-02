@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Focus the map on a selected note with animated zoom, highlight existing connections, and show optional weak semantic connections with cosine similarity percentages in 2D and 3D.
 - Explore a cluster-by-interest-axis heatmap in Landscape structure, with linked cluster counts, closest-axis counts and mean similarity details.
 - Add a filtered timeline chart and numeric gauges for landscape quality, group centrality and relevance.
 - Keep and display a local history of indexing runs, including processed notes, failures, active time and throughput.

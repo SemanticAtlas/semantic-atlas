@@ -44,6 +44,10 @@ import { SuggestedLinkModal } from './suggested-link-modal';
 import { renderSuggestionsPanel } from './suggestions-panel';
 import { landscapeGroups, titleMatches } from '../analysis/landscape-groups';
 import { filterSpace } from '../explorer/space-filter';
+import { FocusLinks } from '../explorer/focus-links';
+import { focusZoom } from '../explorer/focus-zoom';
+import { FocusOverlay, type FocusOverlayFrame } from './focus-overlay';
+import type { FocusPositions } from '../explorer/focus-positions';
 
 export const VIEW_TYPE_EXPLORER = 'semantic-atlas-explorer';
 
@@ -131,13 +135,14 @@ interface ExplorerState extends Record<string, unknown> {
 	/** Suggestions about the selected note only. */
 	aroundSelection: boolean;
 	filter: string;
+	weakLinks: boolean;
 	physics: PhysicsState;
 	spaceEnvironment: SpaceEnvironment;
 	spaceDisplay: SpaceDisplay;
 	spaceWidget: SpaceWidget;
 }
 
-const DEFAULT_STATE: ExplorerState = { mode: '2d', layout: 'tsne', colourBy: 'cluster', sizeBy: 'pagerank', edges: ['link', 'embed', 'property'], delay: 1.5, driftStyle: 'close', panel: 'note', aroundSelection: false, filter: '', physics: { ...DEFAULT_PHYSICS }, spaceEnvironment: { grid: true, stars: true }, spaceDisplay: { ...DEFAULT_SPACE_DISPLAY }, spaceWidget: 'cube' };
+const DEFAULT_STATE: ExplorerState = { mode: '2d', layout: 'tsne', colourBy: 'cluster', sizeBy: 'pagerank', edges: ['link', 'embed', 'property'], delay: 1.5, driftStyle: 'close', panel: 'note', aroundSelection: false, filter: '', weakLinks: true, physics: { ...DEFAULT_PHYSICS }, spaceEnvironment: { grid: true, stars: true }, spaceDisplay: { ...DEFAULT_SPACE_DISPLAY }, spaceWidget: 'cube' };
 const COLOUR_BY: readonly ColourBy[] = [...CATEGORY_BY, ...NUMBER_BY];
 
 export class ExplorerController extends Component {
@@ -155,6 +160,13 @@ export class ExplorerController extends Component {
 	private crumbs: HTMLElement | null = null;
 	private ids: string[] = [];
 	private edgeInteraction: EdgeInteraction | null = null;
+	private focusLinks: FocusLinks | null = null;
+	private focusPositions: FocusPositions | null = null;
+	private focus2d: FocusOverlay | null = null;
+	private focus3d: FocusOverlay | null = null;
+	private focusVisible: ReadonlySet<string> = new Set();
+	private spaceVisible: ReadonlySet<string> = new Set();
+	private focusVisibleAt = 0;
 	private selected: string | null = null;
 	private readonly collection = new Set<string>();
 	private exporting = false;
@@ -219,6 +231,7 @@ export class ExplorerController extends Component {
 			if (PANELS.includes(s.panel as Panel)) this.state.panel = s.panel as Panel;
 			if (typeof s.aroundSelection === 'boolean') this.state.aroundSelection = s.aroundSelection;
 			if (typeof s.filter === 'string') this.state.filter = s.filter;
+			if (typeof s.weakLinks === 'boolean') this.state.weakLinks = s.weakLinks;
 			if (typeof s.spaceEnvironment === 'object' && s.spaceEnvironment !== null) {
 				if (typeof s.spaceEnvironment.grid === 'boolean') this.state.spaceEnvironment.grid = s.spaceEnvironment.grid;
 				if (typeof s.spaceEnvironment.stars === 'boolean') this.state.spaceEnvironment.stars = s.spaceEnvironment.stars;
@@ -265,6 +278,8 @@ export class ExplorerController extends Component {
 		const input = this.toolbar?.querySelector<HTMLInputElement>('input[type="search"]');
 		if (input) input.value = filter;
 		this.explorer?.setFilter(filter);
+		this.focusVisibleAt = 0;
+		this.refreshFocus();
 		if (this.state.mode === '3d') this.renderMap();
 		this.onFilterChange?.(filter);
 		this.save();
@@ -344,23 +359,29 @@ export class ExplorerController extends Component {
 				shown: (shown, total) => t('map.shown', { shown, total }),
 				selected: (label) => t('map.selected', { label }),
 			},
-			onSelect: (id) => {
-				this.selected = id;
-				this.renderSide();
-			},
+			onSelect: (id) => this.onSelect(id),
 			onHover: (id) => void this.showHoverPreview(id),
+			onViewChange: () => { this.focusVisibleAt = 0; this.invalidateFocus(100); },
 			onOpen: (id) => {
 				this.openNote(id);
 			},
 		};
 		this.explorer = new ExplorerView(this.mapHost, this.explorerOptions);
+		this.focus2d = new FocusOverlay(this.mapHost, () => this.focusFrame('2d'));
+		this.focus3d = new FocusOverlay(this.spaceHost, () => this.focusFrame('3d'));
+
 		this.edgeInteraction = new EdgeInteraction(this.mapHost, {
 			view: this.explorer,
 			maxEdges: Platform.isMobile ? 800 : 3000,
 			enabled: () => this.state.mode === '2d',
 			kinds: () => this.state.edges,
 			selected: () => this.selected,
-			open: (from, to) => new SuggestedLinkModal(this.app, this.plugin, from, to).open(),
+			open: (from, to) => {
+				this.selected = this.explorer?.selectedId() ?? null;
+				this.refreshFocus();
+				this.renderSide();
+				new SuggestedLinkModal(this.app, this.plugin, from, to).open();
+			},
 		});
 		this.register(this.edgeInteraction.mount());
 		this.registerDomEvent(contentEl.ownerDocument, 'keydown', (event) => {
@@ -408,6 +429,7 @@ export class ExplorerController extends Component {
 	onResize(): void {
 		this.explorer?.notifyResize();
 		this.space?.notifyResize();
+		this.invalidateFocus(500);
 	}
 
 	async onClose(): Promise<void> {
@@ -424,6 +446,10 @@ export class ExplorerController extends Component {
 		this.physicsReady = null;
 		if (this.physicsUrl) URL.revokeObjectURL(this.physicsUrl);
 		this.physicsUrl = null;
+		this.focus2d?.dispose();
+		this.focus3d?.dispose();
+		this.focus2d = null;
+		this.focus3d = null;
 		this.explorer?.dispose();
 		this.explorer = null;
 		this.mainEl = null;
@@ -545,10 +571,64 @@ export class ExplorerController extends Component {
 
 	private selectNote(id: string): void {
 		this.selected = id;
-		this.explorer?.select(id, { centre: true });
+		this.explorer?.select(id);
 		this.space?.select(id);
-		if (this.state.mode === '3d') this.space?.centerOn(id);
+		this.focusCamera(id);
+		this.refreshFocus();
 		this.renderSide();
+	}
+
+	private onSelect(id: string | null): void {
+		this.selected = id;
+		if (id) this.focusCamera(id);
+		this.refreshFocus();
+		this.renderSide();
+	}
+
+	private focusCamera(id: string): void {
+		const three = this.state.mode === '3d';
+		const view = three ? this.space : this.explorer;
+		const positions = this.focusPositions;
+		if (!view || !positions) return;
+		const canvas = (three ? this.spaceHost : this.mapHost)?.querySelector<HTMLCanvasElement>(three ? '.sa-space-gl' : '.sa-explorer-canvas');
+		const visible = three ? this.spaceVisible : new Set(this.explorer?.visibleIds() ?? []);
+		const state = view.getViewState();
+		const zoom = focusZoom(state, positions, visible, canvas?.clientWidth ?? 0, canvas?.clientHeight ?? 0);
+		view.centerOn(id, { zoom, animate: true });
+		this.invalidateFocus(550);
+	}
+
+	private invalidateFocus(duration = 0): void {
+		this.focus2d?.invalidate(duration);
+		this.focus3d?.invalidate(duration);
+	}
+
+	private refreshFocus(): void {
+		const data = this.selected ? this.focusLinks?.forNote(this.selected, this.state.edges) : undefined;
+		const ids = this.focusPositions?.indices;
+		if (data && ids && this.state.weakLinks) {
+			this.explorer?.highlight([this.selected!, ...data.linked, ...data.weak.map((item) => item.id)].flatMap((id) => {
+				const i = ids.get(id);
+				return i === undefined ? [] : [i];
+			}));
+		} else if (this.selected) this.explorer?.select(this.selected);
+		else this.explorer?.highlight(null);
+		this.invalidateFocus(550);
+	}
+
+	private focusFrame(mode: Mode): FocusOverlayFrame | null {
+		if (mode !== this.state.mode || !this.selected || !this.focusPositions || !this.focusLinks) return null;
+		const view = mode === '2d' ? this.explorer : this.space;
+		if (!view) return null;
+		const now = performance.now();
+		if (now - this.focusVisibleAt > 250 || this.focusVisibleAt === 0) {
+			this.focusVisible = mode === '2d' ? new Set(this.explorer?.visibleIds() ?? []) : this.spaceVisible;
+			this.focusVisibleAt = now;
+		}
+		const links = this.focusLinks.forNote(this.selected, this.state.edges);
+		return { camera: view.getViewState(), positions: this.focusPositions, selected: this.selected,
+			linked: links.linked, weak: this.state.weakLinks ? links.weak : [], visible: this.focusVisible,
+			projection: this.state.spaceDisplay.projection };
 	}
 
 	private save(): void {
@@ -755,6 +835,17 @@ export class ExplorerController extends Component {
 			else this.explorer?.fitAll();
 		});
 
+		const weakLabel = bar.createEl('label');
+		const weak = weakLabel.createEl('input', { type: 'checkbox' });
+		weak.checked = this.state.weakLinks;
+		weakLabel.appendText(` ${this.t('explorer.weakLinks')}`);
+		weak.addEventListener('change', () => {
+			this.state.weakLinks = weak.checked;
+			this.save();
+			if (!weak.checked && this.selected) this.explorer?.select(this.selected);
+			this.refreshFocus();
+			this.renderSide();
+		});
 		const edges = bar.createDiv({ cls: 'semantic-atlas-explorer-edges', attr: { role: 'group', 'aria-label': this.t('explorer.edges') } });
 		for (const kind of EDGE_KINDS) {
 			const l = edges.createEl('label');
@@ -764,6 +855,7 @@ export class ExplorerController extends Component {
 			box.addEventListener('change', () => {
 				this.state.edges = EDGE_KINDS.filter((k) => (k === kind ? box.checked : this.state.edges.includes(k)));
 				this.explorer?.setEdgeKinds(this.state.edges);
+				this.refreshFocus();
 				this.save();
 			});
 		}
@@ -809,6 +901,10 @@ export class ExplorerController extends Component {
 		const ticket = ++this.ticket;
 		if (!result) {
 			this.ids = [];
+			this.focusLinks = null;
+			this.focusPositions = null;
+			this.spaceVisible = new Set();
+			this.invalidateFocus();
 			this.edgeInteraction?.setData([], []);
 			explorer.setData({ nodes: [], edges: [], legend: { type: 'categories', entries: [] } });
 			return;
@@ -846,8 +942,18 @@ export class ExplorerController extends Component {
 				const b = index.get(s.b);
 				if (a !== undefined && b !== undefined) edges.push({ a, b, kind: 'suggested' });
 			}
+			this.focusLinks = new FocusLinks(ids, edges, result.knn);
+			const positions: Pos | null = three ? pos3 : pos;
+			this.focusPositions = {
+				ids, indices: index,
+				x: positions?.x ?? Float32Array.from(ids, (id) => three ? 0 : result.notes.get(id)!.x),
+				y: positions?.y ?? Float32Array.from(ids, (id) => three ? 0 : result.notes.get(id)!.y),
+				...(positions?.z ? { z: positions.z } : {}),
+			};
+			this.focusVisibleAt = 0;
 			if (three) {
 				this.renderSpace(result, ids, colours, size, edges, pos3);
+				this.refreshFocus();
 				this.readyTicket = ticket;
 				this.applyFocus();
 				return;
@@ -876,6 +982,7 @@ export class ExplorerController extends Component {
 			}
 			this.readyTicket = ticket;
 			this.applyFocus();
+			this.refreshFocus();
 		});
 	}
 
@@ -952,15 +1059,12 @@ export class ExplorerController extends Component {
 					shown: (shown, total) => t('map.shown', { shown, total }),
 					selected: (label) => t('map.selected', { label }),
 				},
-				onSelect: (id) => {
-					this.selected = id;
-					this.renderSide();
-				},
+				onSelect: (id) => this.onSelect(id),
 				onHover: (id) => void this.showHoverPreview(id),
 				onOpen: (id) => {
 					this.openNote(id);
 				},
-				onViewChange: () => this.spaceNavigation?.updateFor(),
+				onViewChange: () => { this.spaceNavigation?.updateFor(); this.invalidateFocus(100); },
 			};
 			this.space = new SpaceView(this.spaceHost, options);
 			const enhanced: SpaceView & { setEnvironment?: (environment: SpaceEnvironment) => void; setDisplay?: (display: SpaceDisplay) => void } = this.space;
@@ -992,6 +1096,8 @@ export class ExplorerController extends Component {
 		}
 		const filtered = filterSpace(ids, (id) => this.label(id), this.state.filter, edges);
 		const { visible, index } = filtered;
+		this.spaceVisible = new Set(visible.map((i) => ids[i]!));
+		this.focusVisibleAt = 0;
 		this.space.setData({
 			nodes: visible.map((i) => ({ id: ids[i]!, label: this.label(ids[i]!), x: pos ? pos.x[i]! : 0, y: pos ? pos.y[i]! : 0, z: pos?.z ? pos.z[i]! : 0, colour: colours[i]!, size: size[i]! })),
 			edges: filtered.edges.filter((e) => this.state.edges.includes(e.kind)).map(({ a, b }) => ({ a, b })),
@@ -1075,10 +1181,18 @@ export class ExplorerController extends Component {
 		const y = pos ? pos.y : Float32Array.from(ids, (id) => result.notes.get(id)!.y);
 		this.explorer.setPositions(x, y);
 		this.edgeInteraction?.setPositions(ids, x, y, true);
+		this.updateFocusPositions({ x, y });
+		this.focus2d?.pauseFor(500);
 		this.explorer.fitAll();
 	}
 
 	// ---- free physics -----------------------------------------------------------------------
+
+	private updateFocusPositions(pos: Pos): void {
+		if (!this.focusPositions) return;
+		this.focusPositions = { ...this.focusPositions, x: pos.x, y: pos.y, ...(pos.z ? { z: pos.z } : {}) };
+		this.invalidateFocus();
+	}
 
 	/** Dragging notes moves them only in the free physics (the view reads the option each time). */
 	private updateDragging(): void {
@@ -1087,6 +1201,7 @@ export class ExplorerController extends Component {
 		if (this.state.layout === 'physics') {
 			options.onNodeDrag = (i, x, y, phase, pin) => {
 				this.edgeInteraction?.moveNode(i, x, y);
+				if (this.focusPositions) { this.focusPositions.x[i] = x; this.focusPositions.y[i] = y; this.invalidateFocus(); }
 				if (!this.physics) return;
 				if (phase === 'end' && !pin) this.physics.unpin(i);
 				else this.physics.pin(i, x, y);
@@ -1103,6 +1218,7 @@ export class ExplorerController extends Component {
 				if (frame.z) {
 					if (this.state.mode !== '3d') return;
 					this.physicsPos = { x: frame.x, y: frame.y, z: frame.z };
+					this.updateFocusPositions(this.physicsPos);
 					this.space?.setLivePositions(frame.x, frame.y, frame.z);
 					if (this.fitOnFrame) {
 						this.fitOnFrame = false;
@@ -1112,6 +1228,7 @@ export class ExplorerController extends Component {
 				}
 				if (this.state.mode !== '2d') return;
 				this.physicsPos = { x: frame.x, y: frame.y };
+				this.updateFocusPositions(this.physicsPos);
 				this.edgeInteraction?.setPositions(this.ids, frame.x, frame.y);
 				this.explorer?.setLivePositions(frame.x, frame.y);
 				if (this.fitOnFrame) {
@@ -1360,6 +1477,7 @@ export class ExplorerController extends Component {
 		if (this.state.mode === '3d') this.space?.centerOn(start);
 		else this.explorer?.follow(start);
 		this.selected = start;
+		this.refreshFocus();
 		this.state.panel = 'note';
 		this.renderSide();
 		this.scheduleDrift();
@@ -1387,6 +1505,7 @@ export class ExplorerController extends Component {
 		if (this.state.mode === '3d') this.space?.centerOn(id);
 		else this.explorer?.follow(id);
 		this.selected = id;
+		this.refreshFocus();
 		this.renderSide();
 		this.scheduleDrift();
 	}
@@ -1452,6 +1571,17 @@ export class ExplorerController extends Component {
 		});
 		const excerpt = this.plugin.analysis.excerpt(id);
 		if (excerpt) el.createEl('p', { cls: 'semantic-atlas-excerpt', text: excerpt });
+		const focus = this.focusLinks?.forNote(id, this.state.edges);
+		if (this.state.weakLinks && focus?.weak.length) {
+			el.createEl('p', { cls: 'semantic-atlas-label', text: this.t('explorer.weakLinks') });
+			el.createEl('p', { cls: 'semantic-atlas-message', text: this.t('explorer.weakHelp') });
+			const weakList = el.createEl('ul');
+			for (const item of focus.weak) {
+				const li = weakList.createEl('li');
+				this.noteLink(li, item.id);
+				li.appendText(` (${Math.round(item.similarity * 100)} %)`);
+			}
+		}
 		const cluster = result.clusters.find((c) => c.id === n.cluster);
 		const facts = el.createEl('ul', { cls: 'semantic-atlas-facts' });
 		if (cluster) facts.createEl('li', { text: this.t('explorer.cluster', { name: cluster.name }) });

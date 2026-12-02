@@ -124,6 +124,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Focus the map on a selected note with animated zoom, highlight existing connections, and show optional weak semantic connections with cosine similarity percentages in 2D and 3D.
 - Explore a cluster-by-interest-axis heatmap in Landscape structure, with linked cluster counts, closest-axis counts and mean similarity details.
 - Add a filtered timeline chart and numeric gauges for landscape quality, group centrality and relevance.
 - Keep and display a local history of indexing runs, including processed notes, failures, active time and throughput.
@@ -299,6 +300,12 @@ Opening a note from the explorer keeps that explorer open in its own tab. From t
 From an indexed open note, choose **Open local semantic graph** in the editor menu, ribbon menu or command palette. It creates a separate sub-map of the note and up to 19 of its closest analysed notes, with its own clusters and layout. It is a snapshot, not a view that automatically follows later notes. It needs at least 10 available notes; the breadcrumb returns to the complete map. **Open local link graph** is separate and follows explicit links around the active note.
 
 When you move from a note or another Semantic Atlas graph to the explorer, the current note is selected. In a local semantic graph, double-clicking a note already open in an editor switches to the complete explorer and selects it; otherwise it opens the note. A notice explains when a filter or the index prevents the note from being shown.
+
+## Focus on a note
+
+Click a node to select it and animate the camera towards it, in 2D or 3D. A closer zoom you chose is retained; reduced-motion preferences are respected. **Show everything** restores the whole map.
+
+The selected note's existing links are highlighted. **Weak semantic connections**, enabled by default, also draws dashed lines to its nearest indexed neighbours that do not already have an explicit link, embed or property connection. Labels show cosine similarity as a percentage (−100 % to 100 %), not a probability that the notes should be linked. The same scores are available in the note panel. They depend on the embedding model; they are not saved to your notes. Turn the option off to hide them. The existing **Suggested** links and their review remain separate.
 
 ## Layouts
 

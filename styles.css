@@ -1260,3 +1260,9 @@
 	text-align: right;
 	font-variant-numeric: tabular-nums;
 }
+
+.semantic-atlas-focus-overlay {
+	position: absolute;
+	z-index: 1;
+	pointer-events: none;
+}
