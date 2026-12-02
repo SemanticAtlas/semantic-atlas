@@ -1119,6 +1119,15 @@
 	gap: var(--size-4-1);
 }
 
+.semantic-atlas-research [hidden] {
+	display: none;
+}
+
+.semantic-atlas-research-form label.semantic-atlas-research-source {
+	flex-direction: row;
+	align-items: center;
+}
+
 .semantic-atlas-research-form textarea {
 	width: 100%;
 	min-height: 6em;

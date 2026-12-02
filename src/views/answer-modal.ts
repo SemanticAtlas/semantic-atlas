@@ -1,4 +1,4 @@
-import { Modal, Notice, Setting, TFile, requestUrl, type App } from 'obsidian';
+import { MarkdownView, Modal, Notice, Setting, TFile, requestUrl, type App } from 'obsidian';
 import { cleanMarkdown } from '@semanticatlas/core';
 import type SemanticAtlasPlugin from '../main';
 import type { NoteHit } from '../indexing/service';
@@ -6,12 +6,15 @@ import { answerText, llmRequest } from '../llm/client';
 import { answerPrompt, parseAnswer, type AnswerSource } from '../llm/answer';
 import { parseWebSources, webSearchRequest, type WebSource } from '../research/web-search';
 import { ResearchEditModal } from './research-edit-modal';
+import { noteResearchText } from '../research/note-context';
+
+interface AnswerOptions { automatic?: boolean; fullNote?: boolean }
 
 /** Search remains local; generation is optional and requires an exact-prompt preview. */
 export class AnswerModal extends Modal {
 	private closed = false;
 
-	constructor(app: App, private readonly plugin: SemanticAtlasPlugin, private readonly question: string, private readonly hits: readonly NoteHit[], private readonly automatic = false) {
+	constructor(app: App, private readonly plugin: SemanticAtlasPlugin, private readonly question: string, private readonly hits: readonly NoteHit[], private readonly options: AnswerOptions = {}) {
 		super(app);
 	}
 
@@ -31,45 +34,49 @@ export class AnswerModal extends Modal {
 		});
 		try {
 			const sources: AnswerSource[] = [];
+			const originals = new Map<string, string>();
 			for (const { hit, file } of files) {
 				let excerpt: string;
-				if (hit.passage) excerpt = await this.plugin.index.passageText(file.path, hit.passage, 1200);
+				if (this.options.fullNote) {
+					excerpt = noteResearchText(await this.app.vault.read(file));
+					originals.set(file.path, excerpt);
+				} else if (hit.passage) excerpt = await this.plugin.index.passageText(file.path, hit.passage, 1200);
 				else {
 					const text = await this.app.vault.cachedRead(file);
 					const start = this.app.metadataCache.getFileCache(file)?.frontmatterPosition?.end.offset ?? 0;
 					excerpt = cleanMarkdown(text.slice(start)).slice(0, 1200);
 				}
-				if (excerpt.trim()) sources.push({ path: file.path, excerpt });
+				if (this.options.fullNote || excerpt.trim()) sources.push({ path: file.path, excerpt });
 			}
 			if (this.closed) return;
 			body.empty();
-			if (revision !== this.plugin.index.revision() || files.some(({ file, modified }) => this.app.vault.getFileByPath(file.path) !== file || file.stat.mtime !== modified)) {
-				body.createEl('p', { text: t('answer.changed') });
+			if (this.sourcesChanged(files, revision, originals)) {
+				body.createEl('p', { text: t(this.options.fullNote ? 'research.noteChanged' : 'answer.changed') });
 				return;
 			}
 			if (!sources.length) {
 				body.createEl('p', { text: t('answer.noSources') });
 				return;
 			}
-			if (this.automatic) body.createEl('p', { text: t('research.ui.automaticSources') });
-			body.createEl('p', { text: t('answer.local') });
+			if (this.options.automatic) body.createEl('p', { text: t('research.ui.automaticSources') });
+			body.createEl('p', { text: t(this.options.fullNote ? 'research.noteSource' : 'answer.local') });
 			const list = body.createEl('ol');
 			for (const source of sources) {
 				const item = list.createEl('li');
 				this.sourceLink(item, source.path);
-				item.createEl('p', { text: source.excerpt });
+				item.createEl(this.options.fullNote ? 'pre' : 'p', { cls: this.options.fullNote ? 'semantic-atlas-preview' : '', text: source.excerpt });
 			}
 			const settings = { ...this.plugin.settings.llm };
-			if (settings.provider === 'off' || !settings.baseUrl.trim() || !settings.model.trim()) {
-				body.createEl('p', { text: t('answer.configure') });
-				return;
-			}
 			const web = body.createDiv();
 			const generation = body.createDiv();
 			let selectedWeb: WebSource[] = [];
 			const render = (): void => {
 				generation.empty();
-				this.renderGeneration(generation, [...sources, ...selectedWeb], files, revision, settings);
+				if (settings.provider === 'off' || !settings.baseUrl.trim() || !settings.model.trim()) {
+					generation.createEl('p', { text: t('answer.configure') });
+					return;
+				}
+				this.renderGeneration(generation, [...sources, ...selectedWeb], files, revision, settings, originals);
 			};
 			this.renderWebSearch(web, (selected) => { selectedWeb = selected; render(); });
 			render();
@@ -77,7 +84,7 @@ export class AnswerModal extends Modal {
 			if (this.closed) return;
 			this.plugin.log.error('reading answer sources', error);
 			body.empty();
-			body.createEl('p', { text: t('answer.readError') });
+			body.createEl('p', { text: t(error instanceof Error && error.message === 'note-too-long' ? 'research.noteTooLong' : 'answer.readError') });
 		}
 	}
 
@@ -117,16 +124,16 @@ export class AnswerModal extends Modal {
 		});
 	}
 
-	private renderGeneration(body: HTMLElement, sources: AnswerSource[], files: { file: TFile; modified: number }[], revision: number, settings: typeof this.plugin.settings.llm): void {
+	private renderGeneration(body: HTMLElement, sources: AnswerSource[], files: { file: TFile; modified: number }[], revision: number, settings: typeof this.plugin.settings.llm, originals: ReadonlyMap<string, string>): void {
 		const t = this.plugin.t;
 		const prompt = answerPrompt(this.question, sources);
-		body.createEl('p', { text: t('answer.warning', { url: settings.baseUrl, model: settings.model }) });
+		body.createEl('p', { text: t(this.options.fullNote ? 'research.noteWarning' : 'answer.warning', { url: settings.baseUrl, model: settings.model }) });
 		const details = body.createEl('details'); details.open = true;
 		details.createEl('summary', { text: t('hyde.prompt') });
 		details.createEl('pre', { cls: 'semantic-atlas-preview', text: `${prompt.system}\n\n${prompt.user}` });
 		const status = body.createDiv({ attr: { 'aria-live': 'polite' } });
-		new Setting(body).addButton((button) => button.setButtonText(t('answer.send')).setCta().onClick(async () => {
-			if (revision !== this.plugin.index.revision() || files.some(({ file, modified }) => this.app.vault.getFileByPath(file.path) !== file || file.stat.mtime !== modified)) { status.setText(t('answer.changed')); return; }
+		new Setting(body).addButton((button) => button.setButtonText(t(this.options.fullNote ? 'research.noteSend' : 'answer.send')).setCta().onClick(async () => {
+			if (this.sourcesChanged(files, revision, originals)) { status.setText(t(this.options.fullNote ? 'research.noteChanged' : 'answer.changed')); return; }
 			button.setDisabled(true);
 			status.setText(t('llm.waiting'));
 			try {
@@ -136,7 +143,7 @@ export class AnswerModal extends Modal {
 				if (response.status < 200 || response.status >= 300) throw new Error(`HTTP ${response.status}`);
 				const answer = parseAnswer(answerText(settings.provider, response.json), sources.length);
 				if (this.closed || !body.isConnected) return;
-				if (revision !== this.plugin.index.revision() || files.some(({ file, modified }) => this.app.vault.getFileByPath(file.path) !== file || file.stat.mtime !== modified)) { status.setText(t('answer.changed')); return; }
+				if (this.sourcesChanged(files, revision, originals)) { status.setText(t(this.options.fullNote ? 'research.noteChanged' : 'answer.changed')); return; }
 				status.empty();
 				status.createEl('p', { text: t('answer.verify') });
 				status.createEl('p', { text: answer.answer });
@@ -153,6 +160,18 @@ export class AnswerModal extends Modal {
 				status.setText(t('answer.failed'));
 			} finally { if (!this.closed && body.isConnected) button.setDisabled(false); }
 		}));
+	}
+
+	private sourcesChanged(files: { file: TFile; modified: number }[], revision: number, originals: ReadonlyMap<string, string>): boolean {
+		if (!this.options.fullNote && revision !== this.plugin.index.revision()) return true;
+		if (files.some(({ file, modified }) => this.app.vault.getFileByPath(file.path) !== file || file.stat.mtime !== modified)) return true;
+		if (!this.options.fullNote) return false;
+		for (const leaf of this.app.workspace.getLeavesOfType('markdown')) {
+			if (!(leaf.view instanceof MarkdownView) || !leaf.view.file) continue;
+			const before = originals.get(leaf.view.file.path);
+			if (before !== undefined && leaf.view.editor.getValue() !== before) return true;
+		}
+		return false;
 	}
 
 	private sourceLink(parent: HTMLElement, path: string): void {

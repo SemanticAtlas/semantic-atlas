@@ -59,7 +59,7 @@ Run **Set up the semantic index** to choose whether to download or import the mo
 
 | Capability | Use |
 |---|---|
-| Network | Model files are downloaded only after confirmation: granite from `github.com` (release `granite-r2-q8_0-v1` of SemanticAtlas/semantic-atlas-models), redirected to `release-assets.githubusercontent.com`; optional Qwen3 (computers only) from `huggingface.co`, redirected to its CDN. The dialog shows the source, size and license; versions are fixed and SHA-256 is checked. You can import the files instead. No notes are sent for model download. An **optional language model**, off by default, sends up to 25 central note titles per cluster, axis names and existing cluster names to your configured endpoint only after you request naming and confirm the displayed information. Experimental HyDE sends the confirmed query, which may contain selected note text, to that endpoint. The settings test sends a short greeting prompt, without vault content, when you press Test. The source-backed answer sends the confirmed question, note paths and selected excerpts; optional Brave Search receives the question and returns snippets that can be selected for the model. A separate confirmed edit proposal sends the full content of up to five selected notes, the question and the generated answer to the configured model. |
+| Network | Model files are downloaded only after confirmation: granite from `github.com` (release `granite-r2-q8_0-v1` of SemanticAtlas/semantic-atlas-models), redirected to `release-assets.githubusercontent.com`; optional Qwen3 (computers only) from `huggingface.co`, redirected to its CDN. The dialog shows the source, size and license; versions are fixed and SHA-256 is checked. You can import the files instead. No notes are sent for model download. An **optional language model**, off by default, sends up to 25 central note titles per cluster, axis names and existing cluster names to your configured endpoint only after you request naming and confirm the displayed information. Experimental HyDE sends the confirmed query, which may contain selected note text, to that endpoint. The settings test sends a short greeting prompt, without vault content, when you press Test. The source-backed answer sends the confirmed question, note paths and selected excerpts; the note-specific question sends the complete displayed note including frontmatter; optional Brave Search receives the question and returns snippets that can be selected for the model. A separate confirmed edit proposal sends the full content of up to five selected notes, the question and the generated answer to the configured model. |
 | File system and storage | Reads notes through Obsidian and saves plugin settings in `data.json`. Models, index and analysis are stored in IndexedDB on this device. Opening an unresolved note in the link graph creates it; **Link** on a suggestion adds a link at the end of a note; reviewed research proposals modify only the individually approved notes. Optional index sharing writes JSON files in a visible vault folder (**Semantic Atlas** by default) and removes obsolete index shards there. These files contain note paths, content hashes and vectors, not note text; they are subject to your vault's sync. |
 | Clipboard | Writes links or explicitly selected sources and excerpts when you choose to copy them. Never reads the clipboard. |
 | Other capabilities | WebAssembly and Web Workers bundled in `main.js`, IndexedDB, Canvas 2D and WebGL 2 for the 3D view. The optional language model can use a key stored in Obsidian's secret storage. |
@@ -134,6 +134,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Clarify optional HyDE network disclosure and current multilingual evaluation limits.
 
 ### Added
+
+- Ask about the active note from its header or context menu, optionally search the web, and review proposed note changes.
 
 - Expose a versioned in-process read API for the separately maintained desktop MCP companion, supporting scoped local access and reviewed edits.
 
@@ -729,6 +731,14 @@ Open **Vault statistics** from the Semantic Atlas menu or **View statistics** un
 The history is kept locally for this vault and device, survives restarting Obsidian, and does not contain note contents or paths. It is not shared with other devices. Clearing all plugin data also removes the local history.
 
 **Today's rediscoveries** selects up to five notes from the older half by modification date, consistently for the same day and unchanged vault. Reading history is not tracked, and nothing appears or notifies you automatically. **Bridge between two notes** finds a shortest path by hop count in the undirected semantic-neighbour graph, not necessarily a meaningful explanation; disconnected notes have no path. **Review similar notes** lists the near-duplicate candidates from the analysis. Similarity is not proof: translations and related notes may appear, and nothing is merged or deleted.
+
+### Question or enrich a note
+
+Open a Markdown note and choose **Ask AI about this note** using the speech-bubble action in its header, the editor or file context menu, or the corresponding command. The note stays selected in the research view even when focus moves away. Enter a question and choose **Review the note and question**. This mode does not require the semantic index, and can be switched back to vault-wide search.
+
+The complete saved note, including frontmatter, is displayed along with the exact prompt, model and destination before **Send the question and complete note**. Notes over 30,000 characters are refused rather than silently truncated. Save any pending editor changes and retry if the note changes before or during a request. Nothing is sent to a model until you explicitly click send. A local model keeps that request on its configured local endpoint; a remote endpoint receives the shown content and may charge for it.
+
+Optionally search the web from this dialog, even before configuring a language model. Configure a Brave Search API secret in the plugin settings; clicking **Search the web** sends only the displayed question to Brave, and results are snippets rather than full pages. Select the snippets to include and inspect the resulting prompt before sending. The answer can be used to propose changes to the current note or other selected notes. Each proposal displays additions and deletions and requires a separate human approval; a changed note is not overwritten.
 
 ### Question your vault
 

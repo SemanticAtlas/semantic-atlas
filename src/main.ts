@@ -42,6 +42,7 @@ export default class SemanticAtlasPlugin extends Plugin {
 	private statusProgress: IndexProgress | null = null;
 	private changeTimers = new Map<string, number>();
 	private readonly ribbon = new Map<RibbonAction, HTMLElement>();
+	private readonly noteActions = new Map<MarkdownView, HTMLElement>();
 	private readonly explorerOrigins = new Map<string, WorkspaceLeaf>();
 	private layoutReady = false;
 	private navigationLeaf: WorkspaceLeaf | null = null;
@@ -98,6 +99,10 @@ export default class SemanticAtlasPlugin extends Plugin {
 		});
 		this.addCommand({ id: 'open-semantic-search', name: this.t('commands.openSearch'), callback: () => void this.openSearch() });
 		this.addCommand({ id: 'question-vault', name: this.t('research.command'), callback: () => void this.openResearch() });
+		this.addCommand({
+			id: 'question-current-note', name: this.t('research.noteCommand'),
+			editorCallback: (_editor, info) => { if (info.file) void this.openResearch(info.file); },
+		});
 		this.addCommand({
 			id: 'search-selection-by-meaning',
 			name: this.t('commands.searchSelection'),
@@ -238,10 +243,17 @@ export default class SemanticAtlasPlugin extends Plugin {
 			const origin = info.file ? this.explorerOrigin(info.file.path) : null;
 			if (origin) menu.addItem((item) => item.setTitle(this.t('commands.returnExplorer')).setIcon('orbit').onClick(() => void this.app.workspace.revealLeaf(origin)));
 			const file = info.file;
+			if (file) menu.addItem((item) => item.setTitle(this.t('research.noteCommand')).setIcon('messages-square').onClick(() => void this.openResearch(file)));
 			if (file && this.index.hasNote(file.path) && this.analysis.result()?.notes.has(file.path)) {
 				menu.addItem((item) => item.setTitle(this.t('commands.openLocalExplorer')).setIcon('orbit').onClick(() => void this.openLocalExplorer(file)));
 			}
 		}));
+		this.registerEvent(this.app.workspace.on('file-menu', (menu, file) => {
+			if (file instanceof TFile && file.extension === 'md') menu.addItem((item) => item.setTitle(this.t('research.noteCommand')).setIcon('messages-square').onClick(() => void this.openResearch(file)));
+		}));
+		this.registerEvent(this.app.workspace.on('layout-change', () => this.updateNoteActions()));
+		this.registerEvent(this.app.workspace.on('file-open', () => this.updateNoteActions()));
+		this.register(() => { for (const action of this.noteActions.values()) action.remove(); this.noteActions.clear(); });
 		this.addCommand({
 			id: 'name-clusters-with-llm',
 			name: this.t('commands.nameWithLlm'),
@@ -277,6 +289,7 @@ export default class SemanticAtlasPlugin extends Plugin {
 		// Start-up work waits for the layout, and 'create' fires for every file while loading.
 		this.app.workspace.onLayoutReady(() => {
 			this.layoutReady = true;
+			this.updateNoteActions();
 			void this.index.start();
 			this.registerEvent(this.app.metadataCache.on('changed', (file) => this.onNoteChanged(file)));
 			this.registerEvent(
@@ -406,10 +419,29 @@ export default class SemanticAtlasPlugin extends Plugin {
 		await workspace.revealLeaf(leaf);
 	}
 
-	async openResearch(): Promise<void> {
+	private updateNoteActions(): void {
+		const open = new Set<MarkdownView>();
+		for (const leaf of this.app.workspace.getLeavesOfType('markdown')) {
+			if (!(leaf.view instanceof MarkdownView)) continue;
+			const view = leaf.view;
+			open.add(view);
+			if (this.noteActions.has(view)) continue;
+			const action = view.addAction('messages-square', this.t('research.noteCommand'), () => {
+				if (view.file) void this.openResearch(view.file);
+			});
+			this.noteActions.set(view, action);
+		}
+		for (const [view, action] of this.noteActions) if (!open.has(view)) { action.remove(); this.noteActions.delete(view); }
+	}
+
+	async openResearch(file?: TFile): Promise<void> {
 		const { workspace } = this.app;
-		const leaf = workspace.getLeavesOfType(VIEW_TYPE_RESEARCH)[0] ?? workspace.getLeaf('tab');
-		if (leaf.view.getViewType() !== VIEW_TYPE_RESEARCH) await leaf.setViewState({ type: VIEW_TYPE_RESEARCH, active: true });
+		const existing = workspace.getLeavesOfType(VIEW_TYPE_RESEARCH)[0];
+		if (existing) await existing.loadIfDeferred();
+		// A view left over from an older plugin instance cannot accept this instance's note context.
+		const leaf = existing?.view instanceof ResearchView ? existing : workspace.getLeaf('tab');
+		if (!(leaf.view instanceof ResearchView)) await leaf.setViewState({ type: VIEW_TYPE_RESEARCH, active: true });
+		if (leaf.view instanceof ResearchView) leaf.view.setNoteContext(file?.path ?? null);
 		await workspace.revealLeaf(leaf);
 	}
 

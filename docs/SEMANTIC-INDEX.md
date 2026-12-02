@@ -103,6 +103,14 @@ The history is kept locally for this vault and device, survives restarting Obsid
 
 **Today's rediscoveries** selects up to five notes from the older half by modification date, consistently for the same day and unchanged vault. Reading history is not tracked, and nothing appears or notifies you automatically. **Bridge between two notes** finds a shortest path by hop count in the undirected semantic-neighbour graph, not necessarily a meaningful explanation; disconnected notes have no path. **Review similar notes** lists the near-duplicate candidates from the analysis. Similarity is not proof: translations and related notes may appear, and nothing is merged or deleted.
 
+### Question or enrich a note
+
+Open a Markdown note and choose **Ask AI about this note** using the speech-bubble action in its header, the editor or file context menu, or the corresponding command. The note stays selected in the research view even when focus moves away. Enter a question and choose **Review the note and question**. This mode does not require the semantic index, and can be switched back to vault-wide search.
+
+The complete saved note, including frontmatter, is displayed along with the exact prompt, model and destination before **Send the question and complete note**. Notes over 30,000 characters are refused rather than silently truncated. Save any pending editor changes and retry if the note changes before or during a request. Nothing is sent to a model until you explicitly click send. A local model keeps that request on its configured local endpoint; a remote endpoint receives the shown content and may charge for it.
+
+Optionally search the web from this dialog, even before configuring a language model. Configure a Brave Search API secret in the plugin settings; clicking **Search the web** sends only the displayed question to Brave, and results are snippets rather than full pages. Select the snippets to include and inspect the resulting prompt before sending. The answer can be used to propose changes to the current note or other selected notes. Each proposal displays additions and deletions and requires a separate human approval; a changed note is not overwritten.
+
 ### Question your vault
 
 Click the **Ask your vault** ribbon icon (two speech bubbles), or select it in the Semantic Atlas ribbon menu. Enter a question and choose **Find sources and prepare an answer**. The plugin searches the entire semantic index locally, automatically chooses up to five relevant notes, and shows their excerpts before any model request. Alternatively, tick **Choose the source notes myself** to select up to five of the results. Excluded and unindexed notes are not searched. The generated answer is based on those excerpts, not a reading or exhaustive summary of every note; relevant information may be missed, especially for broad questions about the entire vault.
