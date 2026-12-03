@@ -34,7 +34,3 @@
 !/scripts/**
 !/docs/**
 !/.github/**
-
-# Optional desktop MCP companion
-!/companion/**
-/companion/main.js
