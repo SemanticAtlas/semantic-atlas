@@ -39,8 +39,7 @@ import { gunzipBase64 } from './threads';
 import { performanceDefaults } from '../settings/performance';
 import { toNoteInput } from '../adapter/note-input';
 import type { Logger } from '../log';
-import { encodeSnapshot } from './snapshot';
-import { readSnapshot, writeSnapshotFiles } from './snapshot-io';
+import { readSnapshot, writeSnapshotV2 } from './snapshot-io';
 import { LanguageCentring, detectLanguage, type Lang } from '@semanticatlas/core';
 import type { IndexSettings } from '../settings/schema';
 import { isExcluded, planWork, settingsHash } from './plan';
@@ -995,15 +994,19 @@ export class IndexingService {
 	async writeSnapshot(): Promise<number> {
 		if (!this.store || this.readOnly) return 0;
 		const records = await this.store.allNotes();
-		const files = encodeSnapshot(
-			{ format: 1, modelId: this.spec.id, modelSha256: this.spec.assets.weights.sha256, settingsHash: settingsHash(this.activeSettings(), this.spec.assets.weights.sha256), dims: this.spec.dims, createdAt: Date.now() },
+		const folder = normalizePath(this.settings().shareFolder);
+		// Format 2: only the buckets of the notes that changed are written again.
+		const written = await writeSnapshotV2(
+			this.app.vault.adapter,
+			folder,
+			(name) => this.snapshotPath(name),
+			async () => {
+				await this.app.vault.createFolder(folder);
+			},
+			{ modelId: this.spec.id, modelSha256: this.spec.assets.weights.sha256, settingsHash: settingsHash(this.activeSettings(), this.spec.assets.weights.sha256), dims: this.spec.dims, createdAt: Date.now() },
 			records.map((r) => ({ id: r.id, hash: r.hash, vector: r.vector })),
 		);
-		const folder = normalizePath(this.settings().shareFolder);
-		await writeSnapshotFiles(this.app.vault.adapter, folder, (name) => this.snapshotPath(name), async () => {
-			await this.app.vault.createFolder(folder);
-		}, files);
-		this.log.debug(`semantic index: snapshot of ${records.length} notes written`);
+		this.log.debug(`semantic index: snapshot of ${records.length} notes written (${written} files changed)`);
 		return records.length;
 	}
 

@@ -122,6 +122,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Index snapshot for phones and tablets, format 2: up to 256 standard [safetensors](https://github.com/huggingface/safetensors) files (int8 vectors, a float32 scale per note, note paths and hashes as metadata), a note always in the same file, listed by a JSON manifest with each file's SHA-256. When a note changes, only its file is written again (about 40 KB for 13,500 notes instead of the whole snapshot), the snapshot is about a quarter smaller, a sync in progress is detected exactly, and other tools read it (Python, numpy; see the semantic index guide). Format 1 snapshots are still read; phones and tablets need this version to read format 2.
+
 ## [0.1.2] - 2026-12-05
 
 Preview, a GitHub pre-release for testers (install with BRAT).
@@ -847,7 +851,7 @@ The score is the cosine similarity between notes. It ranks the results of one no
 
 By default the index does not run on phones and tablets (memory and battery). Two ways to use it there:
 
-- **Share the index from a computer** (setting **Share the index with my phones and tablets**, off by default): a minute after indexing, the computer writes a snapshot of the index into a visible folder of the vault (**Semantic Atlas** by default; JSON files of at most 4 MB, about 0.65 KB a note). It contains note paths, content hashes and vectors in 8-bit precision, but not note text. Your sync brings it to the other devices. A device without the model reads it at start-up, and again a few seconds after its files are created or changed (they often arrive after Obsidian has started, one by one); it reads it read-only: related notes (without passages), the landscape and the explorer work, and search by words is widened by meaning (the notes closest to the best word matches). Interest axes need the model and are not available there. With Obsidian Sync, turn on the sync of other file types. **Write now** writes it at once. On a phone or tablet, **Set up the semantic index** says whether the snapshot is in use (number of notes and date), why it could not be read yet (for example, a sync still in progress), or how to get one. Clearing local plugin data does not delete the shared folder; remove it from the vault separately if no longer needed.
+- **Share the index from a computer** (setting **Share the index with my phones and tablets**, off by default): a minute after indexing, the computer writes a snapshot of the index into a visible folder of the vault (**Semantic Atlas** by default). It contains note paths, content hashes and vectors in 8-bit precision, but not note text: up to 256 [safetensors](https://github.com/huggingface/safetensors) files, a note always in the same one, listed by `manifest.json` with each file's SHA-256 (see [the snapshot format](#snapshot-format)). When a note changes, only its file is written again, so your sync sends a few kilobytes rather than the whole snapshot; a device that receives a manifest before all its files (sync in progress) waits and reads the snapshot once they agree. Your sync brings it to the other devices. A device without the model reads it at start-up, and again a few seconds after its files are created or changed (they often arrive after Obsidian has started, one by one); it reads it read-only: related notes (without passages), the landscape and the explorer work, and search by words is widened by meaning (the notes closest to the best word matches). Interest axes need the model and are not available there. With Obsidian Sync, turn on the sync of other file types. **Write now** writes it at once. On a phone or tablet, **Set up the semantic index** says whether the snapshot is in use (number of notes and date), why it could not be read yet (for example, a sync still in progress), or how to get one. Clearing local plugin data does not delete the shared folder; remove it from the vault separately if no longer needed.
 - **Index on the device** (setting **Index on phones and tablets**): the model is downloaded there too (about 129 MB) and the device indexes on its own.
 
 Measured on 516 notes: snapshot of 337 KB written in 0.1 s; related notes read from it match the full index.
@@ -855,6 +859,33 @@ Measured on 516 notes: snapshot of 337 KB written in 0.1 s; related notes read f
 The JSON files are only the optional sync snapshot, not the local IndexedDB index used to resume work. Their vectors are quantized to one byte per dimension, then encoded as base64 (about one-third overhead); paths and hashes add more. Each update currently rewrites the shards, so large vaults can incur substantial sync traffic. In a synthetic 13,000-note benchmark, 384-dimensional vectors produced 8.2 MB of JSON versus 5.9 MB gzipped; 1,024-dimensional vectors produced 19.3 MB versus 14.3 MB gzipped. Actual sizes vary with paths, hashes and vectors. A binary format could reduce size, but needs a versioned migration, compatible readers and sync settings; it has not been introduced here.
 
 
+
+## Snapshot format
+
+The snapshot is meant to be read by other tools too. `manifest.json` (format 2) gives the model (`modelId`, `modelSha256`), the vector size (`dims`), the number of notes and the list of `buckets` (`name`, `notes`, `sha256`). Each bucket `index-xx.safetensors` (`xx`: the first byte, in hexadecimal, of the SHA-256 of the note path) is a standard safetensors file with:
+
+- `vectors`: int8, notes × dims;
+- `scales`: float32, one per note: a note's vector is `vectors[i] × scales[i]`, normalised to unit length;
+- metadata `ids` and `hashes`: JSON arrays of the note paths and content hashes, in the order of the rows.
+
+In Python:
+
+```python
+import json, numpy as np
+from safetensors import safe_open
+
+manifest = json.load(open("Semantic Atlas/manifest.json"))
+ids, rows = [], []
+for bucket in manifest["buckets"]:
+    with safe_open(f"Semantic Atlas/{bucket['name']}", framework="np") as f:
+        meta, q, s = f.metadata(), f.get_tensor("vectors"), f.get_tensor("scales")
+    x = q.astype(np.float32) * s[:, None]
+    rows.append(x / np.linalg.norm(x, axis=1, keepdims=True))
+    ids += json.loads(meta["ids"])
+vectors = np.vstack(rows)  # one row per note of `ids`
+```
+
+These are the vectors before the per-language centring the plugin applies when it uses them. Snapshots written before version 0.1.3 (format 1, JSON files `index-001.json`…) are still read; a computer with 0.1.3 replaces them with format 2 the next time it writes. A phone or tablet needs 0.1.3 or later to read format 2.
 ## Optional MCP companion
 
 The optional [desktop MCP companion](https://github.com/SemanticAtlas/semantic-atlas-obsidian-mcp) discovers the `semantic-atlas:read-api-v1:discover` in-process event. The provider returns version 1 status and search/related-note paths and scores, and refuses semantic queries while indexing is active. The companion provides its own access controls and review workflow. It requires a Semantic Atlas build containing this contract; see its documentation for compatibility and setup.

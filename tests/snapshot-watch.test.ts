@@ -5,6 +5,8 @@ describe('snapshot shared by another device', () => {
 	it('recognises the files of the snapshot folder only', () => {
 		expect(isSnapshotFile('Semantic Atlas/manifest.json', 'Semantic Atlas')).toBe(true);
 		expect(isSnapshotFile('Semantic Atlas/index-002.json', 'Semantic Atlas/')).toBe(true);
+		expect(isSnapshotFile('Semantic Atlas/index-3f.safetensors', 'Semantic Atlas')).toBe(true);
+		expect(isSnapshotFile('Semantic Atlas/index-zz.safetensors', 'Semantic Atlas')).toBe(false);
 		expect(isSnapshotFile('Semantic Atlas/notes.md', 'Semantic Atlas')).toBe(false);
 		expect(isSnapshotFile('Other/manifest.json', 'Semantic Atlas')).toBe(false);
 		expect(isSnapshotFile('Semantic Atlas/sub/index-001.json', 'Semantic Atlas')).toBe(false);

@@ -4,7 +4,7 @@
  * says what it uses or waits for.
  */
 
-const SHARD = /^index-\d{3,}\.json$/;
+const SHARD = /^index-(?:\d{3,}\.json|[0-9a-f]{2}\.safetensors)$/;
 
 /** True for the manifest or a shard of the snapshot folder (not its subfolders). */
 export function isSnapshotFile(path: string, folder: string): boolean {

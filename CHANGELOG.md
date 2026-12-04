@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Index snapshot for phones and tablets, format 2: up to 256 standard [safetensors](https://github.com/huggingface/safetensors) files (int8 vectors, a float32 scale per note, note paths and hashes as metadata), a note always in the same file, listed by a JSON manifest with each file's SHA-256. When a note changes, only its file is written again (about 40 KB for 13,500 notes instead of the whole snapshot), the snapshot is about a quarter smaller, a sync in progress is detected exactly, and other tools read it (Python, numpy; see the semantic index guide). Format 1 snapshots are still read; phones and tablets need this version to read format 2.
+
 ## [0.1.2] - 2026-12-05
 
 Preview, a GitHub pre-release for testers (install with BRAT).
