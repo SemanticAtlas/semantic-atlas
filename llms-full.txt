@@ -126,6 +126,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 First preview, a GitHub pre-release for testers (install with BRAT). Not yet in the community directory.
 
+### Fixed
+
+- `main.js` is the same on every machine: the embedded multithreaded module is now gzipped by fflate (pure JavaScript, pinned, no timestamp) instead of Node's zlib, whose output differed between Node 24 releases (a build with Node 24.7.0 and one with 24.22.3 gave different files).
+
 ### Changed
 
 - Keep semantic groups and their clickable note counts visible in Structure even when interest axes are missing or unavailable.

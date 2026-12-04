@@ -2,7 +2,7 @@ import esbuild from 'esbuild';
 import process from 'process';
 import { builtinModules, createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
-import { gzipSync } from 'node:zlib';
+import { packWasm } from './scripts/pack-wasm.mjs';
 
 // The release main.js must be byte-for-byte reproducible: the community directory
 // rebuilds it from source and compares. No timestamps, no environment-dependent paths.
@@ -38,15 +38,15 @@ const embedWorker = {
 };
 
 // embed-mt.wasm (kernel threads, computers only) is inlined gzipped, as base64 text, and
-// unpacked at run time: it would otherwise add about 1.2 MB to main.js. gzip from zlib writes no
-// timestamp, so the output stays reproducible.
+// unpacked at run time: it would otherwise add about 1.2 MB to main.js. The packing is pure
+// JavaScript without timestamp (scripts/pack-wasm.mjs), so main.js is the same on every machine.
 const gzWasm = {
 	name: 'gz-wasm',
 	setup(build) {
 		build.onResolve({ filter: /^virtual:embed-mt-wasm$/ }, () => ({ path: 'embed-mt.wasm', namespace: 'gz-wasm' }));
 		build.onLoad({ filter: /.*/, namespace: 'gz-wasm' }, () => {
 			const file = createRequire(import.meta.url).resolve('@semanticatlas/engine/embed-mt.wasm');
-			const packed = gzipSync(readFileSync(file), { level: 9 }).toString('base64');
+			const packed = packWasm(readFileSync(file));
 			return { contents: `export default ${JSON.stringify(packed)};`, loader: 'js', watchFiles: [file] };
 		});
 	},
