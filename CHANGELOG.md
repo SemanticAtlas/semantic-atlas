@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A phone or tablet now reads the index snapshot shared by a computer when its files arrive after Obsidian has started (sync or copy): it is read again a few seconds after its files change, instead of only at start-up. **Set up the semantic index** on a phone says whether the snapshot is in use, why it could not be read yet, or how to get one, instead of only that the index is off.
+
 ## [0.1.1] - 2026-12-05
 
 Preview, a GitHub pre-release for testers (install with BRAT).

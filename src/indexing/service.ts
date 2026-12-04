@@ -53,6 +53,10 @@ import { IndexHistory, type IndexRun } from './history';
 import { CLIPSTRAL_ID, CLIPSTRAL_SPEC, type IndexModelSpec } from './clipstral-model';
 import type { DesktopProvider } from './desktop-provider';
 import type { NoteHit, Passage } from './query-types';
+import { isSnapshotFile, reloadsSnapshot, type SnapshotStatus } from './snapshot-watch';
+
+/** Time to wait after the last change of a shared snapshot's files before reading it. */
+const SNAPSHOT_SETTLE_MS = 3000;
 export type { NoteHit, Passage } from './query-types';
 
 export type IndexPhase = 'off' | 'no-model' | 'downloading' | 'loading' | 'scanning' | 'indexing' | 'ready' | 'paused' | 'error' | 'snapshot';
@@ -126,6 +130,9 @@ export class IndexingService {
 	private download: AbortController | null = null;
 	private readOnly = false;
 	private shareTimer: number | null = null;
+	/** Last reading of a snapshot shared by another device. */
+	private snapshotInfo: SnapshotStatus = { loaded: false, notes: 0, createdAt: null, error: null };
+	private snapshotTimer: number | null = null;
 	private performanceRestartPending = false;
 	private configurationRestartPending = false;
 	private runSettings: IndexSettings | null = null;
@@ -318,6 +325,8 @@ export class IndexingService {
 	}
 
 	async stop(): Promise<void> {
+		if (this.snapshotTimer !== null) window.clearTimeout(this.snapshotTimer);
+		this.snapshotTimer = null;
 		this.history?.finish('interrupted');
 		this.generation++;
 		this.stopped = true;
@@ -908,9 +917,13 @@ export class IndexingService {
 	private async loadSnapshot(generation: number): Promise<boolean> {
 		try {
 			const snapshot = await readSnapshot(this.app.vault.adapter, (name) => this.snapshotPath(name));
-			if (!snapshot) return false;
+			if (!snapshot) {
+				this.snapshotInfo = { loaded: false, notes: 0, createdAt: null, error: null };
+				return false;
+			}
 			const { meta, notes } = snapshot;
 			if (this.stopped || generation !== this.generation) return false;
+			this.snapshotInfo = { loaded: true, notes: notes.length, createdAt: meta.createdAt, error: null };
 			this.readOnly = true;
 			// The vectors are those of the model that wrote the snapshot.
 			const snapshotSpec = meta.modelId === CLIPSTRAL_ID ? CLIPSTRAL_SPEC : (MODELS as Record<string, ModelSpec>)[meta.modelId];
@@ -927,9 +940,30 @@ export class IndexingService {
 			void this.buildTextIndex(generation);
 			return true;
 		} catch (error) {
-			this.log.warn(`semantic index: snapshot not read (${error instanceof Error ? error.message : String(error)})`);
+			const reason = error instanceof Error ? error.message : String(error);
+			this.snapshotInfo = { loaded: false, notes: 0, createdAt: null, error: reason };
+			this.log.warn(`semantic index: snapshot not read (${reason})`);
 			return false;
 		}
+	}
+
+	/** What the last reading of a shared snapshot gave (for a phone that does not index). */
+	snapshotStatus(): SnapshotStatus {
+		return { ...this.snapshotInfo };
+	}
+
+	/**
+	 * A file of the vault was created or changed: when it belongs to the shared snapshot and no
+	 * index of this device runs, the snapshot is read again a few seconds after the last change
+	 * (its files arrive one by one, often after Obsidian has started).
+	 */
+	onVaultFile(path: string): void {
+		if (!isSnapshotFile(path, this.settings().shareFolder) || !reloadsSnapshot(this.state.phase)) return;
+		if (this.snapshotTimer !== null) window.clearTimeout(this.snapshotTimer);
+		this.snapshotTimer = window.setTimeout(() => {
+			this.snapshotTimer = null;
+			if (reloadsSnapshot(this.state.phase)) void this.start();
+		}, SNAPSHOT_SETTLE_MS);
 	}
 
 	/** Words of every note, for the search without a model. */

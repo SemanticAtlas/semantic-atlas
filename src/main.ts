@@ -28,6 +28,7 @@ import { DiscoveryModal } from './views/discovery';
 import { StatisticsView, VIEW_TYPE_STATISTICS } from './views/statistics';
 import { ResearchView, VIEW_TYPE_RESEARCH } from './views/research';
 import { CLIPSTRAL_ID } from './indexing/clipstral-model';
+import { mobileIndexNotice } from './indexing/snapshot-watch';
 import { isDesktopProvider, PROVIDER_DISCOVER, PROVIDER_OFFER, PROVIDER_WITHDRAW } from './indexing/desktop-provider';
 import { createReadApi, READ_API_DISCOVER } from './integration/read-api';
 
@@ -308,6 +309,9 @@ export default class SemanticAtlasPlugin extends Plugin {
 					if (file instanceof TFile) this.onNoteChanged(file);
 				}),
 			);
+			// A snapshot shared by another device may arrive after start-up (sync, copy).
+			this.registerEvent(this.app.vault.on('create', (file) => this.index.onVaultFile(file.path)));
+			this.registerEvent(this.app.vault.on('modify', (file) => this.index.onVaultFile(file.path)));
 			this.registerEvent(
 				this.app.vault.on('delete', (file) => {
 					this.explorerOrigins.delete(file.path);
@@ -355,7 +359,8 @@ export default class SemanticAtlasPlugin extends Plugin {
 	/** Turns the index on, asking before the model is downloaded. */
 	async setUpIndex(): Promise<void> {
 		if (Platform.isMobile && !this.settings.index.onMobile) {
-			new Notice(this.t('index.offMobile'));
+			const notice = mobileIndexNotice(this.index.snapshotStatus());
+			new Notice(this.t(notice.key, notice.params), 10_000);
 			return;
 		}
 		const enable = async (): Promise<void> => {

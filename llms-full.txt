@@ -122,6 +122,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A phone or tablet now reads the index snapshot shared by a computer when its files arrive after Obsidian has started (sync or copy): it is read again a few seconds after its files change, instead of only at start-up. **Set up the semantic index** on a phone says whether the snapshot is in use, why it could not be read yet, or how to get one, instead of only that the index is off.
+
 ## [0.1.1] - 2026-12-05
 
 Preview, a GitHub pre-release for testers (install with BRAT).
@@ -838,7 +842,7 @@ The score is the cosine similarity between notes. It ranks the results of one no
 
 By default the index does not run on phones and tablets (memory and battery). Two ways to use it there:
 
-- **Share the index from a computer** (setting **Share the index with my phones and tablets**, off by default): a minute after indexing, the computer writes a snapshot of the index into a visible folder of the vault (**Semantic Atlas** by default; JSON files of at most 4 MB, about 0.65 KB a note). It contains note paths, content hashes and vectors in 8-bit precision, but not note text. Your sync brings it to the other devices. A device without the model reads it, read-only: related notes (without passages), the landscape and the explorer work, and search by words is widened by meaning (the notes closest to the best word matches). Interest axes need the model and are not available there. With Obsidian Sync, turn on the sync of other file types. **Write now** writes it at once. Clearing local plugin data does not delete the shared folder; remove it from the vault separately if no longer needed.
+- **Share the index from a computer** (setting **Share the index with my phones and tablets**, off by default): a minute after indexing, the computer writes a snapshot of the index into a visible folder of the vault (**Semantic Atlas** by default; JSON files of at most 4 MB, about 0.65 KB a note). It contains note paths, content hashes and vectors in 8-bit precision, but not note text. Your sync brings it to the other devices. A device without the model reads it at start-up, and again a few seconds after its files are created or changed (they often arrive after Obsidian has started, one by one); it reads it read-only: related notes (without passages), the landscape and the explorer work, and search by words is widened by meaning (the notes closest to the best word matches). Interest axes need the model and are not available there. With Obsidian Sync, turn on the sync of other file types. **Write now** writes it at once. On a phone or tablet, **Set up the semantic index** says whether the snapshot is in use (number of notes and date), why it could not be read yet (for example, a sync still in progress), or how to get one. Clearing local plugin data does not delete the shared folder; remove it from the vault separately if no longer needed.
 - **Index on the device** (setting **Index on phones and tablets**): the model is downloaded there too (about 129 MB) and the device indexes on its own.
 
 Measured on 516 notes: snapshot of 337 KB written in 0.1 s; related notes read from it match the full index.
