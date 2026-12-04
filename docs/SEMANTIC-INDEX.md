@@ -181,7 +181,7 @@ The JSON files are only the optional sync snapshot, not the local IndexedDB inde
 
 ## Optional MCP companion
 
-The optional [desktop MCP companion](https://github.com/SemanticAtlas/semantic-atlas-mcp) discovers the `semantic-atlas:read-api-v1:discover` in-process event. The provider returns version 1 status and search/related-note paths and scores, and refuses semantic queries while indexing is active. The companion provides its own access controls and review workflow. It requires a Semantic Atlas build containing this contract; see its documentation for compatibility and setup.
+The optional [desktop MCP companion](https://github.com/SemanticAtlas/semantic-atlas-obsidian-mcp) discovers the `semantic-atlas:read-api-v1:discover` in-process event. The provider returns version 1 status and search/related-note paths and scores, and refuses semantic queries while indexing is active. The companion provides its own access controls and review workflow. It requires a Semantic Atlas build containing this contract; see its documentation for compatibility and setup.
 
 
 The local link graph groups its settings and colour legend under **Graph options and legend**, collapsed by default to leave more room for the graph. The link table remains available in a separate expandable section and is also collapsed by default in the local graph. The zoom, fit and expand controls remain on the graph; the global graph opens its options and table by default.

@@ -106,4 +106,4 @@ Documentation for tools and language models: [`llms.txt`](llms.txt), [`llms-full
 
 ### Optional local MCP companion
 
-A separate desktop-only companion lets MCP clients search authorized notes and propose edits for review. It starts stopped, defaults to read-only access and requires an Obsidian secret. See the [companion setup and security notes](https://github.com/SemanticAtlas/semantic-atlas-mcp).
+A separate desktop-only companion lets MCP clients search authorized notes and propose edits for review. It starts stopped, defaults to read-only access and requires an Obsidian secret. See the [companion setup and security notes](https://github.com/SemanticAtlas/semantic-atlas-obsidian-mcp).
