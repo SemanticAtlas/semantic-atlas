@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Node size in the link graph, global or local: a slider from ×0.25 to ×4 in the graph options, kept by each graph view, applied while dragging without moving the notes.
+
+### Changed
+
+- @semanticatlas/core 0.24.0 (node scale of the link graph). Passages shown under related notes and search results now cover the paragraphs their words come from rather than their whole heading section, once notes are indexed again.
+
 ## [0.1.0] - 2026-12-04
 
 First preview, a GitHub pre-release for testers (install with BRAT). Not yet in the community directory.

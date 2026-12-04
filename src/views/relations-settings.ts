@@ -28,3 +28,13 @@ export function readRelationsForces(value: unknown): RelationsForces {
 	}
 	return forces;
 }
+
+/** Factor applied to every node radius of the link graph (setting of each graph view). */
+export const DEFAULT_NODE_SCALE = 1;
+export const NODE_SCALE_LIMITS = Object.freeze({ min: 0.25, max: 4, step: 0.25 });
+
+export function readNodeScale(value: unknown): number {
+	if (typeof value !== 'number' || !Number.isFinite(value)) return DEFAULT_NODE_SCALE;
+	const { min, max, step } = NODE_SCALE_LIMITS;
+	return Math.min(max, Math.max(min, Math.round(value / step) * step));
+}

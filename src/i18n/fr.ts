@@ -96,6 +96,7 @@ export const fr: Record<MessageKey, string> = {
 	'index.rate.minute': '{value} notes/min',
 	'index.rate.hour': '{value} notes/h',
 	'commands.openLocalGraph': 'Ouvrir le graphe local des liens',
+	'relations.nodeSize': 'Taille des nœuds',
 	'relations.title': 'Graphe des liens',
 	'relations.localTitle': 'Graphe local des liens',
 	'relations.list': 'Liens entre les notes',

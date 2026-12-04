@@ -79,6 +79,7 @@ export const en = {
 		'These settings were saved by a newer version of this plugin. They are used as they are and will not be changed until you update.',
 	'commands.openGraph': 'Open link graph',
 	'commands.openLocalGraph': 'Open local link graph',
+	'relations.nodeSize': 'Node size',
 	'relations.title': 'Link graph',
 	'relations.localTitle': 'Local link graph',
 	'relations.list': 'Links between notes',

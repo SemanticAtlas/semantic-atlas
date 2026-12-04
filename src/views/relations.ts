@@ -6,7 +6,7 @@ import { CATEGORY_BY, NUMBER_BY, SIZE_BY, type SizeBy, type VariableContext } fr
 import type SemanticAtlasPlugin from '../main';
 import { relationsEncoding, type RelationsColourBy } from './relations-encoding';
 import { fitRelations, installRelationsPinch, zoomRelations } from './relations-navigation';
-import { DEFAULT_RELATIONS_FORCES, RELATIONS_FORCE_LIMITS, readRelationsForces, type RelationsForces } from './relations-settings';
+import { DEFAULT_NODE_SCALE, DEFAULT_RELATIONS_FORCES, NODE_SCALE_LIMITS, RELATIONS_FORCE_LIMITS, readNodeScale, readRelationsForces, type RelationsForces } from './relations-settings';
 import { installGraphKeyboard } from './graph-keyboard';
 import { filterRelations } from './relations-filter';
 import { applyRelationsGroups, readRelationsGroups, type RelationsGroup } from './relations-groups';
@@ -21,6 +21,8 @@ export interface RelationsViewState extends Record<string, unknown> {
 	showAttachments: boolean;
 	colourBy: RelationsColourBy;
 	sizeBy: SizeBy;
+	/** Factor applied to every node radius. */
+	nodeScale: number;
 	layers: LinkLayer[];
 	forces: RelationsForces;
 	semanticNeighbours: boolean;
@@ -39,7 +41,7 @@ const isSize = (value: unknown): value is SizeBy => typeof value === 'string' &&
 const NEIGHBOUR_COUNTS = [1, 3, 5, 10, 15] as const;
 const SUGGESTION_COUNTS = [10, 25, 50, 100, 200] as const;
 const DEFAULT_STATE: RelationsViewState = {
-	local: false, depth: 1, showUnresolved: false, showAttachments: false, colourBy: 'cluster', sizeBy: 'degree',
+	local: false, depth: 1, showUnresolved: false, showAttachments: false, colourBy: 'cluster', sizeBy: 'degree', nodeScale: DEFAULT_NODE_SCALE,
 	layers: [...LINK_LAYERS], forces: { ...DEFAULT_RELATIONS_FORCES },
 	semanticNeighbours: false, suggestedLinks: false, neighbourCount: 3, suggestionCount: 50,
 	query: '', hideOrphans: false, customGroups: [],
@@ -128,6 +130,7 @@ export class RelationsLeafView extends ItemView {
 				showAttachments: typeof state.showAttachments === 'boolean' ? state.showAttachments : this.state.showAttachments,
 				colourBy: isColour(state.colourBy) ? state.colourBy : typeof state.colourByCluster === 'boolean' ? (state.colourByCluster ? 'cluster' : 'theme') : this.state.colourBy,
 				sizeBy: isSize(state.sizeBy) ? state.sizeBy : this.state.sizeBy,
+				nodeScale: state.nodeScale === undefined ? this.state.nodeScale : readNodeScale(state.nodeScale),
 				layers: Array.isArray(state.layers) ? LINK_LAYERS.filter((layer) => state.layers?.includes(layer)) : this.state.layers,
 				forces: state.forces === undefined ? this.state.forces : readRelationsForces(state.forces),
 				semanticNeighbours: typeof state.semanticNeighbours === 'boolean' ? state.semanticNeighbours : this.state.semanticNeighbours,
@@ -323,6 +326,21 @@ export class RelationsLeafView extends ItemView {
 		size.value = this.state.sizeBy;
 		size.addEventListener('change', () => { if (isSize(size.value)) void this.updateState({ sizeBy: size.value }); });
 
+		const scaleLabel = bar.createEl('label', { cls: 'semantic-atlas-depth' });
+		scaleLabel.appendText(t('relations.nodeSize'));
+		const { min, max, step } = NODE_SCALE_LIMITS;
+		const scale = scaleLabel.createEl('input', { type: 'range', attr: { min: String(min), max: String(max), step: String(step), 'aria-valuetext': `×${this.state.nodeScale}` } });
+		scale.value = String(this.state.nodeScale);
+		const scaleValue = scaleLabel.createSpan({ text: `×${this.state.nodeScale}` });
+		// Live while dragging (a redraw only), kept in the view state when released.
+		scale.addEventListener('input', () => {
+			const value = readNodeScale(Number(scale.value));
+			scaleValue.setText(`×${value}`);
+			scale.setAttribute('aria-valuetext', `×${value}`);
+			this.graph?.setNodeScale(value);
+		});
+		scale.addEventListener('change', () => void this.updateState({ nodeScale: readNodeScale(Number(scale.value)) }));
+
 		const layers = bar.createDiv({ cls: 'semantic-atlas-explorer-edges', attr: { role: 'group', 'aria-label': t('explorer.edges') } });
 		for (const layer of LINK_LAYERS) {
 			const label = layers.createEl('label', { cls: 'semantic-atlas-toggle' });
@@ -421,6 +439,7 @@ export class RelationsLeafView extends ItemView {
 		this.app.workspace.requestSaveLayout();
 		if (remount) await this.mountGraph();
 		else if (change.colourBy !== undefined || change.sizeBy !== undefined || change.customGroups !== undefined) void this.updateStyles();
+		else if (change.nodeScale !== undefined) this.graph?.setNodeScale(this.state.nodeScale);
 		else if (change.local !== undefined || change.depth !== undefined || change.hideOrphans !== undefined) this.refresh();
 		else {
 			this.updateOverlays();
@@ -468,6 +487,7 @@ export class RelationsLeafView extends ItemView {
 					linkDistance: this.state.forces.linkDistance,
 				},
 			});
+			this.graph.setNodeScale(this.state.nodeScale);
 			this.listOptions = wrapRelationsList(host, t(this.state.showAttachments ? 'relations.fileList' : 'relations.list'), this.listOpen ?? !this.state.local, () => {
 				if (this.listOptions) this.listOpen = this.listOptions.open;
 				this.graph?.notifyResize();

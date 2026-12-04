@@ -50,7 +50,7 @@
 		"vitest": "5.1.2"
 	},
 	"dependencies": {
-		"@semanticatlas/core": "github:SemanticAtlas/semantic-atlas-core#core-dist-v0.21.1",
+		"@semanticatlas/core": "github:SemanticAtlas/semantic-atlas-core#core-dist-v0.24.0",
 		"@semanticatlas/engine": "github:SemanticAtlas/semantic-atlas-engine#engine-dist-v0.8.0",
 		"@semanticatlas/orbit-gizmo": "github:SemanticAtlas/orbit-gizmo#67139df27985ad562b348accb75f48b0971feb21"
 	}
