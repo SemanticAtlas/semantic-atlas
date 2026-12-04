@@ -49,7 +49,14 @@ For more desktop and mobile captures, see the [Obsidian feature gallery](https:/
 
 ## Installation
 
-Not yet published in the community directory. For a development build, run `npm ci` and `npm run build`, then copy `main.js`, `manifest.json` and `styles.css` into `<vault>/<config folder>/plugins/semantic-atlas/`. Enable the plugin in **Settings → Community plugins**. Once a release is available, the same files can be obtained from its assets.
+Not yet published in the community directory. **Preview versions** (starting with `0.1.0`) are GitHub pre-releases, for testers:
+
+- **With [BRAT](https://github.com/TfTHacker/obsidian42-brat)** (recommended, it also brings later previews): install and enable BRAT from the community plugins, run **BRAT: Add a beta plugin for testing**, enter `SemanticAtlas/semantic-atlas-obsidian`, then enable **Semantic Atlas** in **Settings → Community plugins**.
+- **By hand**: download `main.js`, `manifest.json` and `styles.css` from the [release](https://github.com/SemanticAtlas/semantic-atlas-obsidian/releases) into `<vault>/<config folder>/plugins/semantic-atlas/`, then enable the plugin.
+
+A preview may change or break: try it on a copy of your vault or a test vault first. Its data stays on the device (index and model in IndexedDB, settings in the plugin folder); **Clear all data of the plugin** removes it. Report problems in the [issues](https://github.com/SemanticAtlas/semantic-atlas-obsidian/issues).
+
+For a development build, run `npm ci` and `npm run build`, then copy the same three files into the plugin folder.
 
 Run **Set up the semantic index** to choose whether to download or import the model. Indexing is off by default. See the [semantic index guide](docs/SEMANTIC-INDEX.md) for setup and mobile use.
 

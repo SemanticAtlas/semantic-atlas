@@ -47,9 +47,16 @@ jobs:
                       main.js
                       styles.css
 
+            - name: Release notes from the changelog
+              run: |
+                  tag="${GITHUB_REF#refs/tags/}"
+                  awk -v v="$tag" '$0 ~ "^## \\[" v "\\]" {on=1; next} on && /^## \[/ {exit} on' CHANGELOG.md > release-notes.md
+                  test -s release-notes.md || { echo "No section for $tag in CHANGELOG.md"; exit 1; }
+
             - name: Create draft release
               env:
                   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
               run: |
                   tag="${GITHUB_REF#refs/tags/}"
-                  gh release create "$tag" --title="$tag" --draft main.js manifest.json styles.css
+                  # A draft: the maintainer reviews it, then publishes it (as a pre-release for a preview).
+                  gh release create "$tag" --title="$tag" --draft --notes-file release-notes.md main.js manifest.json styles.css
