@@ -1,7 +1,7 @@
 {
 	"id": "semantic-atlas",
 	"name": "Semantic Atlas",
-	"version": "0.2.3",
+	"version": "0.2.4",
 	"minAppVersion": "1.11.4",
 	"description": "Map your vault by meaning: related notes, semantic search, themes, bridges between topics and missing links, computed on your device.",
 	"author": "Sébastien Celles",
