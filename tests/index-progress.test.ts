@@ -13,7 +13,15 @@ class Element {
 	children: Element[] = [];
 	attributes = new Map<string, string>();
 	classList = { add: (..._values: string[]) => {} };
-	ownerDocument = { createElement: () => new Element() };
+	// Obsidian's helpers only: the view must not call document.createElement.
+	createEl(_tag: string, options?: { cls?: string; attr?: Record<string, string> }): Element {
+		const el = new Element();
+		el.className = options?.cls ?? '';
+		for (const [k, v] of Object.entries(options?.attr ?? {})) el.setAttribute(k, v);
+		this.children.push(el);
+		return el;
+	}
+	createSpan(options?: { cls?: string; attr?: Record<string, string> }): Element { return this.createEl('span', options); }
 	append(...elements: Element[]): void { this.children.push(...elements); }
 	setAttribute(key: string, value: string): void { this.attributes.set(key, value); }
 	removeAttribute(key: string): void { this.attributes.delete(key); }

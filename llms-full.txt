@@ -124,6 +124,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Orbit Gizmo 0.1.0 comes from its distribution tag, which holds the built package: installing the development dependencies no longer builds it, and the directory's source scan can resolve its types.
+- The indexing progress is built with Obsidian's element helpers.
+
 ## [0.2.5] - 2026-12-05
 
 ### Fixed

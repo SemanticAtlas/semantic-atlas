@@ -38,12 +38,9 @@ export class IndexProgress {
 	constructor(private readonly root: HTMLElement, private readonly t: Translate) {
 		root.classList.add('semantic-atlas-index-progress');
 		root.setAttribute('role', 'status');
-		this.spinner = root.ownerDocument.createElement('span');
-		this.spinner.className = 'semantic-atlas-index-spinner';
-		this.spinner.setAttribute('aria-hidden', 'true');
-		this.text = root.ownerDocument.createElement('span');
-		this.progress = root.ownerDocument.createElement('progress');
-		root.append(this.spinner, this.text, this.progress);
+		this.spinner = root.createSpan({ cls: 'semantic-atlas-index-spinner', attr: { 'aria-hidden': 'true' } });
+		this.text = root.createSpan();
+		this.progress = root.createEl('progress');
 		root.hidden = true;
 	}
 
