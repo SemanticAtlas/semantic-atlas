@@ -604,6 +604,41 @@
 	font-weight: var(--font-normal);
 }
 
+/* The group column stays visible while the periods scroll. */
+.semantic-atlas-growth tr > th:first-child {
+	position: sticky;
+	inset-inline-start: 0;
+	z-index: 1;
+	background: var(--background-primary);
+}
+
+/* Separate borders, drawn by each cell: a collapsed border would not move with the sticky column. */
+.semantic-atlas-growth {
+	border-collapse: separate;
+	border-spacing: 0;
+}
+
+.semantic-atlas-growth th,
+.semantic-atlas-growth td {
+	border-width: 0 1px 1px 0;
+}
+
+.semantic-atlas-growth tr > :first-child {
+	border-inline-start-width: 1px;
+}
+
+.semantic-atlas-growth thead th {
+	border-top-width: 1px;
+}
+
+.semantic-atlas-growth .semantic-atlas-time-now {
+	background: color-mix(in srgb, var(--interactive-accent) 14%, transparent);
+}
+
+.semantic-atlas-growth th.semantic-atlas-time-now .semantic-atlas-time-link {
+	font-weight: var(--font-bold);
+}
+
 .semantic-atlas-growth td {
 	position: relative;
 	min-width: 2.2em;
@@ -703,9 +738,19 @@
 	font-variant-numeric: tabular-nums;
 }
 
-.semantic-atlas-time-chart-scroll {
-	overflow-x: auto;
+.semantic-atlas-time-chart-frame {
+	display: flex;
 	max-width: 100%;
+}
+
+.semantic-atlas-time-chart-frame > svg {
+	flex: none;
+}
+
+.semantic-atlas-time-chart-scroll {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow-x: auto;
 }
 
 .semantic-atlas-time-chart svg {
@@ -718,6 +763,9 @@
 .semantic-atlas-time-chart svg text { fill: currentColor; }
 .semantic-atlas-chart-axis { fill: none; stroke: var(--text-muted); stroke-width: 1; }
 .semantic-atlas-chart-line { fill: none; stroke-width: 2; }
+.semantic-atlas-chart-grid { fill: none; stroke: var(--background-modifier-border); stroke-width: 1; }
+.semantic-atlas-chart-now { fill: none; stroke: var(--interactive-accent); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.semantic-atlas-time-chart svg text.semantic-atlas-chart-now-label { fill: var(--text-accent); font-weight: var(--font-bold); }
 .semantic-atlas-time-chart-legend { display: flex; flex-wrap: wrap; gap: var(--size-4-2) var(--size-4-4); }
 
 .semantic-atlas-axis-setting .setting-item-control {

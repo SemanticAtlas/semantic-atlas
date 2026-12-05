@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TimeDetails, timePeriod } from '../src/analysis/time-details';
+import { TimeDetails, extendToPeriod, nextTimePeriod, scrollToShowEnd, timePeriod } from '../src/analysis/time-details';
 import { landscapeGrowth, type LandscapeGroups } from '../src/analysis/landscape-groups';
 
 const groups: LandscapeGroups = {
@@ -38,5 +38,40 @@ describe('timeline details', () => {
 		expect(details.notes(2)).toEqual(['undated']);
 		expect(details.notes(2, null)).toEqual(['undated']);
 		expect(details.notes(undefined, '2024')).toEqual([]);
+	});
+});
+
+describe('the current period in the view over time', () => {
+	const table = (periods: string[]) => ({ periods, rows: [{ id: 1, name: 'Plants', counts: periods.map(() => 1), undated: 2 }], max: 1 });
+
+	it('steps to the next year, quarter and month, across the end of a year', () => {
+		expect(nextTimePeriod('2024', 'year')).toBe('2025');
+		expect(nextTimePeriod('2024-Q4', 'quarter')).toBe('2025-Q1');
+		expect(nextTimePeriod('2024-Q2', 'quarter')).toBe('2024-Q3');
+		expect(nextTimePeriod('2024-12', 'month')).toBe('2025-01');
+		expect(nextTimePeriod('2024-09', 'month')).toBe('2024-10');
+	});
+
+	it('extends the periods with empty ones up to the current period, so that it can be shown', () => {
+		const extended = extendToPeriod(table(['2024-10', '2024-11']), '2025-01', 'month');
+		expect(extended.periods).toEqual(['2024-10', '2024-11', '2024-12', '2025-01']);
+		expect(extended.rows[0]!.counts).toEqual([1, 1, 0, 0]);
+		expect(extended.rows[0]!.undated).toBe(2);
+		expect(extended.max).toBe(1);
+	});
+
+	it('keeps the periods when they already reach it (notes dated in the future), or when there is none', () => {
+		const future = table(['2024-12', '2025-01', '2025-02']);
+		expect(extendToPeriod(future, '2025-01', 'month')).toBe(future);
+		const empty = table([]);
+		expect(extendToPeriod(empty, '2025-01', 'month')).toBe(empty);
+	});
+
+	it('scrolls so that the end of the current period is at the right edge of the view', () => {
+		expect(scrollToShowEnd(900, 400, 1200)).toBe(500);
+		expect(scrollToShowEnd(300, 400, 1200)).toBe(0);
+		expect(scrollToShowEnd(1200, 400, 1200)).toBe(800);
+		expect(scrollToShowEnd(1300, 400, 1200)).toBe(800);
+		expect(scrollToShowEnd(500, 800, 600)).toBe(0);
 	});
 });

@@ -11,7 +11,7 @@ import { ExplorerController } from './explorer';
 import type { MessageKey } from '../i18n';
 import { qualityReport } from '../analysis/quality';
 import { axisTable } from '../analysis/tables';
-import { TimeDetails } from '../analysis/time-details';
+import { TimeDetails, extendToPeriod, timePeriod } from '../analysis/time-details';
 import { TimeDetailModal } from './time-detail-modal';
 import { renderTimeTable } from './time-table';
 import { renderTimeChart } from './time-chart';
@@ -483,13 +483,18 @@ export class LandscapeView extends ItemView {
 		const dates = this.plugin.analysis.dates(dateSource, property);
 		const allowed = new Set([...result.notes.keys()].filter((id) => titleMatches(this.app.vault.getFileByPath(id)?.basename ?? id, this.state.filter) && inDateRange(dates.get(id), this.state.from, this.state.to)));
 		const groups = landscapeGroups(result, this.state.colour, this.plugin.analysis.vectors(), axes, this.t('explorer.missing'));
-		const table = landscapeGrowth(groups, dates, this.state.period, allowed);
+		// The view reaches today (unless the date range ends earlier), shown at the right edge.
+		const today = new Date().toISOString().slice(0, 10);
+		const endsEarlier = this.state.to !== '' && this.state.to < today && Number.isFinite(Date.parse(this.state.to));
+		const current = timePeriod(Date.parse(endsEarlier ? this.state.to : today), this.state.period);
+		const table = extendToPeriod(landscapeGrowth(groups, dates, this.state.period, allowed), current, this.state.period);
 		if (table.periods.length === 0) body.createEl('p', { text: this.t('time.noDates') });
 		const details = new TimeDetails(groups, dates, this.state.period, allowed);
-		renderTimeChart(body, table, this.plugin.t);
+		const now = endsEarlier ? undefined : current;
+		renderTimeChart(body, table, this.plugin.t, now);
 		renderTimeTable(body, table, this.plugin.t, (group, period) => {
 			new TimeDetailModal(this.app, this.plugin.t, { result, groups, mode: this.state.colour, details, group, period }).open();
-		});
+		}, now);
 	}
 
 	// ---- axes -----------------------------------------------------------------------------

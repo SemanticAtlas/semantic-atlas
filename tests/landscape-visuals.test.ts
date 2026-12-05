@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { meterValue, timelineChart } from '../src/analysis/landscape-visuals';
+import { chartTicks, meterValue, timelineChart } from '../src/analysis/landscape-visuals';
 
 describe('landscape visual data', () => {
 	it('keeps negative values and reports unavailable measures without inventing a score', () => {
@@ -24,5 +24,14 @@ describe('landscape visual data', () => {
 		expect(chart.periods).toEqual([]);
 		expect(chart.series[0]!.counts).toEqual([]);
 		expect(chart.max).toBe(0);
+	});
+});
+
+describe('the y axis of the chart over time', () => {
+	it('labels zero, the middle and the maximum, without repeating a value', () => {
+		expect(chartTicks(10)).toEqual([0, 5, 10]);
+		expect(chartTicks(7)).toEqual([0, 4, 7]);
+		expect(chartTicks(1)).toEqual([0, 1]);
+		expect(chartTicks(0)).toEqual([0]);
 	});
 });

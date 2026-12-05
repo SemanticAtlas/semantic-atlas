@@ -395,6 +395,7 @@ export const fr: Record<MessageKey, string> = {
 	"time.cell": "{count} notes en {period}",
 	"time.noDates": "Aucune note datée.",
 	"time.chart.title": "Notes dans le temps",
+	"time.now": "Aujourd'hui",
 	"time.chart.help": "Nombre de notes par période et par groupe, selon les filtres ci-dessus. Les notes sans date figurent uniquement dans le tableau.",
 	"time.chart.accessible": "Courbes du nombre de notes par groupe et période. Les valeurs exactes et leurs détails figurent dans le tableau ci-dessous.",
 	"time.detail.intersection": "{group} · {period}",

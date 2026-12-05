@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Landscape, **Over time**: the chart and the table reach the current period, marked **Today** and highlighted, and open on it at the right edge instead of on the oldest periods. The chart's vertical axis (with grid lines) and the table's group column stay visible while the periods scroll.
+
 ## [0.2.3] - 2026-12-05
 
 ### Fixed

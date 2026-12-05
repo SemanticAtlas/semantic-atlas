@@ -392,6 +392,7 @@ export const en = {
 	"time.cell": "{count} notes in {period}",
 	"time.noDates": "No dated note.",
 	"time.chart.title": "Notes over time",
+	"time.now": "Today",
 	"time.chart.help": "Number of notes per period and group, using the filters above. Undated notes appear in the table only.",
 	"time.chart.accessible": "Line chart of notes per group and period. Exact values and details are available in the table below.",
 	"time.detail.intersection": "{group} · {period}",
