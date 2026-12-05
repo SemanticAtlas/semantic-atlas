@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The README links to the plugin's thread on the Obsidian forum.
+
 ## [0.3.2] - 2026-12-05
 
 ### Fixed

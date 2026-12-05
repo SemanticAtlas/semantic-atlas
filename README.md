@@ -55,7 +55,7 @@ Requires **Obsidian 1.13.4** or later, on desktop or mobile (version 0.2.6 was t
 
 **Previews for testers**: versions not yet in the directory can be installed with [BRAT](https://github.com/TfTHacker/obsidian42-brat) (run **BRAT: Add a beta plugin for testing** and enter `SemanticAtlas/semantic-atlas-obsidian`), or by hand: download `main.js`, `manifest.json` and `styles.css` from a [release](https://github.com/SemanticAtlas/semantic-atlas-obsidian/releases) into `<vault>/<config folder>/plugins/semantic-atlas/`, then enable the plugin.
 
-The plugin is still in early development: try it on a copy of your vault or a test vault first. Its data stays on the device (index and model in IndexedDB, settings in the plugin folder); **Clear all data of the plugin** removes it. Report problems in the [issues](https://github.com/SemanticAtlas/semantic-atlas-obsidian/issues).
+The plugin is still in early development: try it on a copy of your vault or a test vault first. Its data stays on the device (index and model in IndexedDB, settings in the plugin folder); **Clear all data of the plugin** removes it. Report problems in the [issues](https://github.com/SemanticAtlas/semantic-atlas-obsidian/issues); questions, ideas and feedback are welcome in the [Obsidian forum thread](https://forum.obsidian.md/t/semantic-atlas-for-obsidian-explore-your-vault-by-meaning-semantic-search-maps-graphs-local-first/122574).
 
 For a development build, run `npm ci` and `npm run build`, then copy the same three files into the plugin folder.
 
