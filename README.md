@@ -51,12 +51,11 @@ For more desktop and mobile captures, see the [Obsidian feature gallery](https:/
 
 Requires **Obsidian 1.13.4** or later, on desktop or mobile (version 0.2.6 was the last for Obsidian 1.11.4 to 1.13.3). The settings appear in Obsidian's settings search.
 
-Not yet published in the community directory. **Preview versions** (starting with `0.1.0`) are GitHub pre-releases, for testers:
+**From the community directory** (recommended): in Obsidian, open **Settings → Community plugins**, turn on community plugins if asked, select **Browse**, search for **Semantic Atlas**, then **Install** and **Enable**. The [directory page](https://community.obsidian.md/plugins/semantic-atlas) and the link [obsidian://show-plugin?id=semantic-atlas](obsidian://show-plugin?id=semantic-atlas) open it directly. Then run **Set up the semantic index** (see the [semantic index guide](docs/SEMANTIC-INDEX.md)); nothing is downloaded before you confirm.
 
-- **With [BRAT](https://github.com/TfTHacker/obsidian42-brat)** (recommended, it also brings later previews): install and enable BRAT from the community plugins, run **BRAT: Add a beta plugin for testing**, enter `SemanticAtlas/semantic-atlas-obsidian`, then enable **Semantic Atlas** in **Settings → Community plugins**.
-- **By hand**: download `main.js`, `manifest.json` and `styles.css` from the [release](https://github.com/SemanticAtlas/semantic-atlas-obsidian/releases) into `<vault>/<config folder>/plugins/semantic-atlas/`, then enable the plugin.
+**Previews for testers**: versions not yet in the directory can be installed with [BRAT](https://github.com/TfTHacker/obsidian42-brat) (run **BRAT: Add a beta plugin for testing** and enter `SemanticAtlas/semantic-atlas-obsidian`), or by hand: download `main.js`, `manifest.json` and `styles.css` from a [release](https://github.com/SemanticAtlas/semantic-atlas-obsidian/releases) into `<vault>/<config folder>/plugins/semantic-atlas/`, then enable the plugin.
 
-A preview may change or break: try it on a copy of your vault or a test vault first. Its data stays on the device (index and model in IndexedDB, settings in the plugin folder); **Clear all data of the plugin** removes it. Report problems in the [issues](https://github.com/SemanticAtlas/semantic-atlas-obsidian/issues).
+The plugin is still in early development: try it on a copy of your vault or a test vault first. Its data stays on the device (index and model in IndexedDB, settings in the plugin folder); **Clear all data of the plugin** removes it. Report problems in the [issues](https://github.com/SemanticAtlas/semantic-atlas-obsidian/issues).
 
 For a development build, run `npm ci` and `npm run build`, then copy the same three files into the plugin folder.
 

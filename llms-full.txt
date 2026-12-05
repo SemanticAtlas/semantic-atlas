@@ -53,12 +53,11 @@ For more desktop and mobile captures, see the [Obsidian feature gallery](https:/
 
 Requires **Obsidian 1.13.4** or later, on desktop or mobile (version 0.2.6 was the last for Obsidian 1.11.4 to 1.13.3). The settings appear in Obsidian's settings search.
 
-Not yet published in the community directory. **Preview versions** (starting with `0.1.0`) are GitHub pre-releases, for testers:
+**From the community directory** (recommended): in Obsidian, open **Settings → Community plugins**, turn on community plugins if asked, select **Browse**, search for **Semantic Atlas**, then **Install** and **Enable**. The [directory page](https://community.obsidian.md/plugins/semantic-atlas) and the link [obsidian://show-plugin?id=semantic-atlas](obsidian://show-plugin?id=semantic-atlas) open it directly. Then run **Set up the semantic index** (see the [semantic index guide](docs/SEMANTIC-INDEX.md)); nothing is downloaded before you confirm.
 
-- **With [BRAT](https://github.com/TfTHacker/obsidian42-brat)** (recommended, it also brings later previews): install and enable BRAT from the community plugins, run **BRAT: Add a beta plugin for testing**, enter `SemanticAtlas/semantic-atlas-obsidian`, then enable **Semantic Atlas** in **Settings → Community plugins**.
-- **By hand**: download `main.js`, `manifest.json` and `styles.css` from the [release](https://github.com/SemanticAtlas/semantic-atlas-obsidian/releases) into `<vault>/<config folder>/plugins/semantic-atlas/`, then enable the plugin.
+**Previews for testers**: versions not yet in the directory can be installed with [BRAT](https://github.com/TfTHacker/obsidian42-brat) (run **BRAT: Add a beta plugin for testing** and enter `SemanticAtlas/semantic-atlas-obsidian`), or by hand: download `main.js`, `manifest.json` and `styles.css` from a [release](https://github.com/SemanticAtlas/semantic-atlas-obsidian/releases) into `<vault>/<config folder>/plugins/semantic-atlas/`, then enable the plugin.
 
-A preview may change or break: try it on a copy of your vault or a test vault first. Its data stays on the device (index and model in IndexedDB, settings in the plugin folder); **Clear all data of the plugin** removes it. Report problems in the [issues](https://github.com/SemanticAtlas/semantic-atlas-obsidian/issues).
+The plugin is still in early development: try it on a copy of your vault or a test vault first. Its data stays on the device (index and model in IndexedDB, settings in the plugin folder); **Clear all data of the plugin** removes it. Report problems in the [issues](https://github.com/SemanticAtlas/semantic-atlas-obsidian/issues).
 
 For a development build, run `npm ci` and `npm run build`, then copy the same three files into the plugin folder.
 
@@ -125,6 +124,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+### Changed
+
+- Semantic Atlas is in the [Obsidian community directory](https://community.obsidian.md/plugins/semantic-atlas): the README explains how to install it from Obsidian; BRAT remains for previews.
 
 ## [0.3.0] - 2026-12-05
 
@@ -759,7 +762,7 @@ Follow the current [official submission guide](https://docs.obsidian.md/Plugins/
 
 ## Current blockers
 
-A first preview, [0.1.0](https://github.com/SemanticAtlas/semantic-atlas-obsidian/releases/tag/0.1.0), was published on 2026-12-04 as a GitHub **pre-release** for testers (installable with BRAT); its `main.js` is reproducible (the same hash built locally with Node 24.7.0 and in CI with Node 24.22.3) and attested. The community directory requires `x.y.z` versions, so previews use plain versions marked as pre-releases, and the version submitted to the directory must be a later one (0.1.1 or above). No directory submission has been made. The candidate is [0.3.0](https://github.com/SemanticAtlas/semantic-atlas-obsidian/releases/tag/0.3.0). Directory scans on 2026-12-05: 0.2.5 had source-code warnings (unresolved Orbit Gizmo types, `document.createElement`, settings drawn in `display()`), fixed in 0.2.6 and 0.3.0; **0.3.0 has no failure and no source-code warning**: attestations of `main.js` and `styles.css` pass, no vulnerable dependency, and the directory rebuilt `main.js` byte for byte from the repository. Two behaviour recommendations remain, both declared in the README: vault enumeration and clipboard writes. The entry was a draft awaiting **Publish**; on 2026-12-05, `semantic-atlas` and `Semantic Atlas` did not appear in the published community-plugin list. Mobile verification beyond the partial check above, minimum-version verification, website synchronization with the actual release, the directory scan, the model-download policy question and release review remain to be completed. The directory requires an Obsidian account linked to an authorized GitHub account.
+A first preview, [0.1.0](https://github.com/SemanticAtlas/semantic-atlas-obsidian/releases/tag/0.1.0), was published on 2026-12-04 as a GitHub **pre-release** for testers (installable with BRAT); its `main.js` is reproducible (the same hash built locally with Node 24.7.0 and in CI with Node 24.22.3) and attested. The community directory requires `x.y.z` versions, so previews use plain versions marked as pre-releases, and the version submitted to the directory must be a later one (0.1.1 or above). **Published on 2026-12-05**: [community.obsidian.md/plugins/semantic-atlas](https://community.obsidian.md/plugins/semantic-atlas), with version 0.3.0; the [website](https://semanticatlas.github.io/obsidian/#install) explains the installation. The candidate was [0.3.0](https://github.com/SemanticAtlas/semantic-atlas-obsidian/releases/tag/0.3.0). Directory scans on 2026-12-05: 0.2.5 had source-code warnings (unresolved Orbit Gizmo types, `document.createElement`, settings drawn in `display()`), fixed in 0.2.6 and 0.3.0; **0.3.0 has no failure and no source-code warning**: attestations of `main.js` and `styles.css` pass, no vulnerable dependency, and the directory rebuilt `main.js` byte for byte from the repository. Two behaviour recommendations remain, both declared in the README: vault enumeration and clipboard writes. The entry was then published; on 2026-12-05, `semantic-atlas` and `Semantic Atlas` did not appear in the published community-plugin list. Mobile verification beyond the partial check above, minimum-version verification, website synchronization with the actual release, the directory scan, the model-download policy question and release review remain to be completed. The directory requires an Obsidian account linked to an authorized GitHub account.
 
 The link graph still lacks semantic springs, cluster cohesion and projection anchoring described in the target specification. These are development gaps, not completed publication features.
 

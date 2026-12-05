@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Semantic Atlas is in the [Obsidian community directory](https://community.obsidian.md/plugins/semantic-atlas): the README explains how to install it from Obsidian; BRAT remains for previews.
+
 ## [0.3.0] - 2026-12-05
 
 ### Changed
