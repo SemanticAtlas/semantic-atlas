@@ -5,7 +5,7 @@ import { linkResolver, readAttachments, readNotes } from '../adapter/vault';
 import { CATEGORY_BY, NUMBER_BY, SIZE_BY, type SizeBy, type VariableContext } from '../explorer/variables';
 import type SemanticAtlasPlugin from '../main';
 import { relationsEncoding, type RelationsColourBy } from './relations-encoding';
-import { fitRelations, installRelationsPinch, zoomRelations } from './relations-navigation';
+import { fitRelations, zoomRelations } from './relations-navigation';
 import { DEFAULT_NODE_SCALE, DEFAULT_RELATIONS_FORCES, NODE_SCALE_LIMITS, RELATIONS_FORCE_LIMITS, readNodeScale, readRelationsForces, type RelationsForces } from './relations-settings';
 import { installGraphKeyboard } from './graph-keyboard';
 import { filterRelations } from './relations-filter';
@@ -71,7 +71,6 @@ export class RelationsLeafView extends ItemView {
 	private styleTicket = 0;
 	private styleError = '';
 	private navigationEl: HTMLElement | null = null;
-	private pinchCleanup: (() => void) | null = null;
 	private expanded = false;
 	private expandedEl: HTMLElement | null = null;
 	private filterTimer: number | null = null;
@@ -209,8 +208,6 @@ export class RelationsLeafView extends ItemView {
 		this.refreshTimer = null;
 		this.filterTimer = null;
 		this.graph?.dispose();
-		this.pinchCleanup?.();
-		this.pinchCleanup = null;
 		this.graph = null;
 		this.expandedEl?.remove();
 		this.expandedEl = null;
@@ -457,8 +454,6 @@ export class RelationsLeafView extends ItemView {
 			const atlas = await this.plugin.atlas();
 			if (ticket !== this.mountTicket || this.host !== host) return;
 			const previous = this.graph?.getViewState();
-			this.pinchCleanup?.();
-			this.pinchCleanup = null;
 			this.graph?.dispose();
 			const t = this.plugin.t;
 			this.graph = new RelationsView(host, atlas, {
@@ -494,7 +489,6 @@ export class RelationsLeafView extends ItemView {
 			});
 			const canvas = host.querySelector<HTMLCanvasElement>('.sa-relations-canvas');
 			if (!canvas) throw new Error('Link graph canvas not found');
-			this.pinchCleanup = installRelationsPinch(canvas, this.graph);
 			this.refresh(false);
 			if (previous) this.graph.setViewState({ ...previous, focus: this.state.local ? this.lastNote : null, depth: this.state.depth }, { animate: false });
 			this.applyPendingSelection();

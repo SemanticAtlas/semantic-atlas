@@ -20,6 +20,8 @@ import { readAnalysisDocument } from '../adapter/analysis-documents';
 import { applyNames, nameCluster, namedClusters, toPrevious, toSnapshot } from './snapshot';
 import { dateFromSource } from './dates';
 import { restoreProjection, selectVectors } from './projection-vectors';
+import { ANALYSIS_FILE, decodeSharedAnalysis, encodeSharedAnalysis, sharedWriteDelay } from './share';
+import { readAnalysisCache, writeAnalysisCache } from './cache';
 
 export type AnalysisPhase = 'idle' | 'waiting' | 'running' | 'ready' | 'skipped' | 'error';
 
@@ -158,6 +160,7 @@ export class AnalysisService {
 				} else {
 					const names = applyNames(result, this.deps.settings().names);
 					await index.indexStore()?.setAnalysis(toSnapshot(result, Date.now()));
+					if (!this.reused) await this.keep(result);
 					if (revision !== index.revision()) {
 						this.again = true;
 						continue;
@@ -215,10 +218,90 @@ export class AnalysisService {
 		return result;
 	}
 
+	/** True when the last full analysis was taken from the computer or the cache, not computed. */
+	private reused = false;
+	/** Latest analysis waiting to be shared, the timer of its write and the last write. */
+	private pendingShare: Uint8Array | null = null;
+	private shareTimer: number | null = null;
+	private sharedAt: number | null = null;
+
+	/**
+	 * On a device reading a shared snapshot: the analysis of the same notes, shared by the
+	 * computer or computed earlier on this device, if there is one.
+	 */
+	private async reusable(ids: readonly string[]): Promise<AnalysisResult | null> {
+		const { index, log } = this.deps;
+		if (!index.isReadOnly?.() || !index.contentFingerprint) return null;
+		const fingerprint = await index.contentFingerprint(ids);
+		const sources: [string, () => Promise<Uint8Array | null>][] = [
+			['computer', async () => (await index.readShared?.(ANALYSIS_FILE)) ?? null],
+			['cache', async () => (index.dataKey ? await readAnalysisCache(index.dataKey()) : null)],
+		];
+		for (const [source, read] of sources) {
+			try {
+				const bytes = await read();
+				if (!bytes) continue;
+				const { result, meta } = decodeSharedAnalysis(bytes);
+				if (meta.fingerprint === fingerprint && meta.ids.length === ids.length && meta.ids.every((id, i) => id === ids[i])) {
+					log.debug(`analysis: taken from the ${source} (${ids.length} notes)`);
+					return result;
+				}
+			} catch (error) {
+				log.debug(`analysis: ${source} copy not used (${error instanceof Error ? error.message : String(error)})`);
+			}
+		}
+		return null;
+	}
+
+	/** Shares a computed analysis (computer, sharing on), or keeps it on this device (snapshot reader). */
+	private async keep(result: AnalysisResult): Promise<void> {
+		const { index, log } = this.deps;
+		if (!index.contentFingerprint || result.notes.size === 0) return;
+		try {
+			const ids = [...result.notes.keys()];
+			const bytes = encodeSharedAnalysis(result, ids, { fingerprint: await index.contentFingerprint(ids), createdAt: Date.now(), modelId: index.modelId?.() ?? '' });
+			if (index.isReadOnly?.()) {
+				if (index.dataKey) await writeAnalysisCache(index.dataKey(), bytes);
+				return;
+			}
+			// Shared at most every ten minutes: the latest analysis is written at the end of the window.
+			this.pendingShare = bytes;
+			if (this.shareTimer !== null) return;
+			const write = async (): Promise<void> => {
+				this.shareTimer = null;
+				const latest = this.pendingShare;
+				this.pendingShare = null;
+				if (!latest || this.stopped) return;
+				if (await index.writeShared?.(ANALYSIS_FILE, latest)) {
+					this.sharedAt = Date.now();
+					log.debug(`analysis: shared (${ids.length} notes)`);
+				}
+			};
+			const delay = sharedWriteDelay(this.sharedAt, Date.now());
+			if (delay === 0) await write();
+			else this.shareTimer = window.setTimeout(() => void write(), delay);
+		} catch (error) {
+			log.warn(`analysis: not kept (${error instanceof Error ? error.message : String(error)})`);
+		}
+	}
+
 	private async analyse(subset?: ReadonlySet<string>): Promise<{ result: AnalysisResult; ms: number }> {
 		const { app, index } = this.deps;
 		const all = index.noteVectors();
 		const { ids, vectors, dims } = subset ? selectVectors(all, all.ids.filter((id) => subset.has(id))) : all;
+		if (!subset) {
+			const start = performance.now();
+			const reused = await this.reusable(ids);
+			this.reused = reused !== null;
+			if (reused) {
+				// The words of the notes (for the reasons of suggested links) come in the background.
+				void collectAnalysisDocuments(ids, (id) => readAnalysisDocument(app, id), MAX_TEXT).then(({ texts, docFreq }) => {
+					this.texts = texts;
+					this.docFreq = docFreq;
+				});
+				return { result: reused, ms: performance.now() - start };
+			}
+		}
 		const { docs, tags, texts, docFreq } = await collectAnalysisDocuments(ids, (id) => readAnalysisDocument(app, id), MAX_TEXT);
 		if (!subset) {
 			this.texts = texts;
@@ -447,6 +530,8 @@ export class AnalysisService {
 
 	stop(): void {
 		this.stopped = true;
+		if (this.shareTimer !== null) window.clearTimeout(this.shareTimer);
+		this.shareTimer = null;
 		if (this.timer !== null) window.clearTimeout(this.timer);
 		this.timer = null;
 		this.client?.terminate();

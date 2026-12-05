@@ -30,7 +30,7 @@ Changing the layout moves the notes smoothly (instantly with reduced motion). Un
 
 **View: Space (3D)** shows the notes in three dimensions (t-SNE, UMAP or PaCMAP computed in 3D), with the same colours, sizes, links, cluster names (facing you, fainter when far), card, sub-maps and drift.
 
-- Drag to turn around, Shift-drag (or right-drag) to move, wheel to zoom.
+- Drag to turn around, Shift-drag (or right-drag) to move, wheel or a two-finger pinch to zoom.
 - Choose **Navigation widget** in the map toolbar: off, cube, axes or sphere. The choice is available in both 2D and 3D; the widget itself appears only in 3D. Each follows the camera and can be dragged to orbit. Click a cube face, edge or corner, or an axis marker on the axes and sphere, to look from that direction without changing the target or distance. Curved arrows turn by 45 degrees; the compass points N, E, S and W select the graph's axes (they are not geographic directions). The home button fits the graph and restores its initial orientation. Focus the widget and use the arrow keys or Home for the same actions. The choice, including off, is saved with the view.
 - The navigation widget is provided by [Orbit Gizmo](https://github.com/SemanticAtlas/orbit-gizmo), bundled with the plugin at a pinned revision. **Show 3D navigation widget** in plugin settings can hide it globally in all open views; it is enabled by default. When the global setting is off, the toolbar explains why the chosen widget is hidden.
 - The 3D controls can show an opaque ground grid extending to the horizon and stars, switch between perspective and orthographic projection, and adjust lighting, appearance and exposure. The ground hides notes and stars on its far side. These settings are kept with the explorer view.
@@ -65,7 +65,7 @@ Measured in the engine's tests (specification, section 8.4): kinetic energy decr
 - **Size by**: links, page rank, centrality in its cluster, recent activity, or the same size.
 - **Legend**: hover an entry to highlight its notes; select it to show them alone.
 - **Links shown**: links, embeds, properties and suggested links (dashed), each on or off. With many links, only those of the hovered or selected note are drawn.
-- **Navigation**: drag to move, wheel or the zoom buttons to zoom, **Show everything** to fit the map, and **Expand graph** to fill the Obsidian window. Escape or the restore button exits the expanded view. Click a note to select it, double-click to open it. With the keyboard, on the map: arrows move, + and − zoom, 0 shows everything, J and K select the previous and next note (announced), Enter opens it, Escape clears the selection.
+- **Navigation**: drag to move, wheel, a two-finger pinch or the zoom buttons to zoom (the pinch also moves the map with the fingers), **Show everything** to fit the map, and **Expand graph** to fill the Obsidian window. Escape or the restore button exits the expanded view. Click a note to select it, double-click to open it. With the keyboard, on the map: arrows move, + and − zoom, 0 shows everything, J and K select the previous and next note (announced), Enter opens it, Escape clears the selection.
 - The display choices are saved with the view.
 
 ## Card of the selected note
@@ -102,4 +102,4 @@ Your decisions are saved in the plugin's settings (they follow renamed notes) an
 
 ## Not yet
 
-Two-finger pinch zoom in the explorer, bringing small isolated groups closer and spreading overlapping notes (post-processing of the projections), and WebGL for the 2D map above 2,000 notes come later.
+Bringing small isolated groups closer and spreading overlapping notes (post-processing of the projections), and WebGL for the 2D map above 2,000 notes come later.

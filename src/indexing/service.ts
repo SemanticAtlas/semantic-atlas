@@ -52,6 +52,8 @@ import { IndexHistory, type IndexRun } from './history';
 import { CLIPSTRAL_ID, CLIPSTRAL_SPEC, type IndexModelSpec } from './clipstral-model';
 import type { DesktopProvider } from './desktop-provider';
 import type { NoteHit, Passage } from './query-types';
+import { ANALYSIS_FILE, analysisFingerprint } from '../analysis/share';
+import { deleteAnalysisCache } from '../analysis/cache';
 import { isSnapshotFile, progressSnapshotDue, reloadsSnapshot, snapshotInfo, type SnapshotInfo, type SnapshotStatus } from './snapshot-watch';
 
 /** Time to wait after the last change of a shared snapshot's files before reading it. */
@@ -114,6 +116,12 @@ export class IndexingService {
 	private centredDirty = true;
 	/** Raw note vectors, as stored. */
 	private readonly raw = new Map<string, Float32Array>();
+	/** Content hash of each note in memory (fingerprint of an analysis). */
+	private readonly contentHashes = new Map<string, string>();
+	/** Manifest of the snapshot last read (read again only when it changes). */
+	private loadedManifest: string | null = null;
+	/** Called when the shared analysis file changes while a snapshot is in use. */
+	onSharedAnalysis: (() => void) | null = null;
 	private centring = new LanguageCentring(this.spec.dims);
 	/** Language of each note read (guessed from its common words). */
 	private readonly langs = new Map<string, Lang | null>();
@@ -352,6 +360,8 @@ export class IndexingService {
 		this.noteIndex = new VectorIndex(this.spec.dims);
 		this.chunkIndex = new VectorIndex(this.spec.dims);
 		this.raw.clear();
+		this.contentHashes.clear();
+		this.loadedManifest = null;
 		this.langs.clear();
 		this.centring = new LanguageCentring(this.spec.dims);
 		this.centredChunks.clear();
@@ -381,6 +391,7 @@ export class IndexingService {
 		const variants = await discoverIndexVariants(indexedDB, vaultKey, this.app.loadLocalStorage(VARIANTS_KEY));
 		for (const variant of variants) await deleteAllData(`${vaultKey}/${variant}`, indexedDB, { models: false });
 		await deleteAllData(vaultKey, indexedDB, { models });
+		await deleteAnalysisCache(vaultKey);
 		this.app.saveLocalStorage(VARIANTS_KEY, []);
 		try { this.app.saveLocalStorage(HISTORY_KEY, null); this.history = null; }
 		catch (error) { this.log.warn('could not clear indexing statistics', error); }
@@ -548,6 +559,7 @@ export class IndexingService {
 		this.removeFromMemory(r.id);
 		this.revisionCount++;
 		this.raw.set(r.id, r.vector);
+		this.contentHashes.set(r.id, r.hash);
 		this.chunks.set(r.id, r.chunks);
 		this.centring.add(r.id, r.vector, this.langs.get(r.id) ?? r.lang ?? null);
 		this.centredDirty = true;
@@ -556,6 +568,7 @@ export class IndexingService {
 	private removeFromMemory(id: string): void {
 		if (this.raw.has(id)) this.revisionCount++;
 		this.raw.delete(id);
+		this.contentHashes.delete(id);
 		this.chunks.delete(id);
 		this.centring.remove(id);
 		this.textIndex.delete(id);
@@ -934,6 +947,7 @@ export class IndexingService {
 			const { meta, notes } = snapshot;
 			if (this.stopped || generation !== this.generation) return false;
 			this.snapshotInfo = { loaded: true, notes: notes.length, createdAt: meta.createdAt, error: null, complete: !('complete' in meta) || meta.complete !== false };
+			this.loadedManifest = await this.app.vault.adapter.read(this.snapshotPath('manifest.json')).catch(() => null);
 			this.readOnly = true;
 			// The vectors are those of the model that wrote the snapshot.
 			const snapshotSpec = meta.modelId === CLIPSTRAL_ID ? CLIPSTRAL_SPEC : (MODELS as Record<string, ModelSpec>)[meta.modelId];
@@ -941,6 +955,7 @@ export class IndexingService {
 			this.centring = new LanguageCentring(meta.dims);
 			for (const n of notes) {
 				this.raw.set(n.id, n.vector);
+				this.contentHashes.set(n.id, n.hash);
 				this.chunks.set(n.id, []);
 				this.centring.add(n.id, n.vector, null);
 			}
@@ -968,12 +983,56 @@ export class IndexingService {
 	 * (its files arrive one by one, often after Obsidian has started).
 	 */
 	onVaultFile(path: string): void {
+		if (path === this.snapshotPath(ANALYSIS_FILE)) {
+			if (this.readOnly) this.onSharedAnalysis?.();
+			return;
+		}
 		if (!isSnapshotFile(path, this.settings().shareFolder) || !reloadsSnapshot(this.state.phase)) return;
 		if (this.snapshotTimer !== null) window.clearTimeout(this.snapshotTimer);
 		this.snapshotTimer = window.setTimeout(() => {
 			this.snapshotTimer = null;
-			if (reloadsSnapshot(this.state.phase)) void this.start();
+			void this.reloadSnapshotIfChanged();
 		}, SNAPSHOT_SETTLE_MS);
+	}
+
+	/** Reads the snapshot again, unless its manifest is the one already in use. */
+	private async reloadSnapshotIfChanged(): Promise<void> {
+		if (!reloadsSnapshot(this.state.phase)) return;
+		if (this.state.phase === 'snapshot' && this.loadedManifest !== null) {
+			const manifest = await this.app.vault.adapter.read(this.snapshotPath('manifest.json')).catch(() => null);
+			if (manifest === this.loadedManifest) return;
+		}
+		await this.start();
+	}
+
+	/** See `analysisFingerprint`. */
+	contentFingerprint(ids: readonly string[]): Promise<string> {
+		return analysisFingerprint(ids.map((id) => [id, this.contentHashes.get(id) ?? ''] as const));
+	}
+
+	/** A file of the shared snapshot folder, or null. */
+	async readShared(name: string): Promise<Uint8Array | null> {
+		const path = this.snapshotPath(name);
+		if (!(await this.app.vault.adapter.exists(path))) return null;
+		return new Uint8Array(await this.app.vault.adapter.readBinary(path));
+	}
+
+	/** Writes a file into the shared snapshot folder when sharing is on (computers only). */
+	async writeShared(name: string, bytes: Uint8Array): Promise<boolean> {
+		if (!this.settings().share || this.readOnly) return false;
+		const folder = normalizePath(this.settings().shareFolder);
+		if (!(await this.app.vault.adapter.exists(folder))) await this.app.vault.createFolder(folder);
+		await this.app.vault.adapter.writeBinary(this.snapshotPath(name), bytes.slice().buffer);
+		return true;
+	}
+
+	/** Key of this vault's data on the device. */
+	dataKey(): string {
+		return this.vaultKey();
+	}
+
+	modelId(): string {
+		return this.spec.id;
 	}
 
 	/** Words of every note, for the search without a model. */

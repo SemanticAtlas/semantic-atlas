@@ -7,16 +7,28 @@
  * Only the dtypes the snapshot uses are written here.
  */
 
-export type Dtype = 'I8' | 'F32';
+export type Dtype = 'I8' | 'I32' | 'U32' | 'F32' | 'F64';
+
+export type TensorData = Int8Array | Int32Array | Uint32Array | Float32Array | Float64Array;
 
 export interface Tensor {
 	name: string;
 	dtype: Dtype;
 	shape: number[];
-	data: Int8Array | Float32Array;
+	data: TensorData;
 }
 
-const BYTES: Record<Dtype, number> = { I8: 1, F32: 4 };
+const BYTES: Record<Dtype, number> = { I8: 1, I32: 4, U32: 4, F32: 4, F64: 8 };
+
+function view(dtype: Dtype, buffer: ArrayBuffer): TensorData {
+	switch (dtype) {
+		case 'I8': return new Int8Array(buffer);
+		case 'I32': return new Int32Array(buffer);
+		case 'U32': return new Uint32Array(buffer);
+		case 'F32': return new Float32Array(buffer);
+		case 'F64': return new Float64Array(buffer);
+	}
+}
 const ALIGN = 8;
 
 const littleEndian = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
@@ -49,7 +61,7 @@ export function encodeSafetensors(tensors: readonly Tensor[], metadata: Record<s
 	return out;
 }
 
-/** Tensors and metadata of a safetensors file (I8 and F32 tensors; others are refused). */
+/** Tensors and metadata of a safetensors file (I8, I32, U32, F32 and F64 tensors; others are refused). */
 export function decodeSafetensors(bytes: Uint8Array): { tensors: Map<string, Tensor>; metadata: Record<string, string> } {
 	if (bytes.length < 8) throw new Error('safetensors: file too short');
 	const n = Number(new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getBigUint64(0, true));
@@ -64,18 +76,18 @@ export function decodeSafetensors(bytes: Uint8Array): { tensors: Map<string, Ten
 			continue;
 		}
 		const info = value as { dtype?: unknown; shape?: unknown; data_offsets?: unknown };
-		if (info.dtype !== 'I8' && info.dtype !== 'F32') throw new Error(`safetensors: unsupported dtype for ${name}`);
+		if (typeof info.dtype !== 'string' || !(info.dtype in BYTES)) throw new Error(`safetensors: unsupported dtype for ${name}`);
+		const dtype = info.dtype as Dtype;
 		const shape = info.shape as number[];
 		const [start, end] = info.data_offsets as [number, number];
 		if (!Array.isArray(shape) || !Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < start || base + end > bytes.length) {
 			throw new Error(`safetensors: invalid or truncated tensor ${name}`);
 		}
 		const count = shape.reduce((a, b) => a * b, 1);
-		if (count * BYTES[info.dtype] !== end - start) throw new Error(`safetensors: ${name} does not match its shape`);
+		if (count * BYTES[dtype] !== end - start) throw new Error(`safetensors: ${name} does not match its shape`);
 		// Copy, so that the view is aligned whatever the file's buffer offset.
 		const slice = bytes.slice(base + start, base + end);
-		const data = info.dtype === 'I8' ? new Int8Array(slice.buffer) : new Float32Array(slice.buffer);
-		tensors.set(name, { name, dtype: info.dtype, shape, data });
+		tensors.set(name, { name, dtype, shape, data: view(dtype, slice.buffer) });
 	}
 	return { tensors, metadata };
 }

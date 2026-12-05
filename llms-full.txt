@@ -67,7 +67,7 @@ Run **Set up the semantic index** to choose whether to download or import the mo
 | Capability | Use |
 |---|---|
 | Network | Model files are downloaded only after confirmation: granite from `github.com` (release `granite-r2-q8_0-v1` of SemanticAtlas/semantic-atlas-models), redirected to `release-assets.githubusercontent.com`; optional Qwen3 (computers only) from `huggingface.co`, redirected to its CDN. The dialog shows the source, size and license; versions are fixed and SHA-256 is checked. You can import the files instead. No notes are sent for model download. An **optional language model**, off by default, sends up to 25 central note titles per cluster, axis names and existing cluster names to your configured endpoint only after you request naming and confirm the displayed information. Experimental HyDE sends the confirmed query, which may contain selected note text, to that endpoint. The settings test sends a short greeting prompt, without vault content, when you press Test. The source-backed answer sends the confirmed question, note paths and selected excerpts; the note-specific question sends the complete displayed note including frontmatter; optional Brave Search receives the question and returns snippets that can be selected for the model. A separate confirmed edit proposal sends the full content of up to five selected notes, the question and the generated answer to the configured model. |
-| File system and storage | Reads notes through Obsidian and saves plugin settings in `data.json`. Models, index and analysis are stored in IndexedDB on this device. Opening an unresolved note in the link graph creates it; **Link** on a suggestion adds a link at the end of a note; reviewed research proposals modify only the individually approved notes. Optional index sharing writes a `manifest.json` and [safetensors](https://github.com/huggingface/safetensors) files in a visible vault folder (**Semantic Atlas** by default), and removes the obsolete snapshot files there (earlier JSON shards, emptied buckets). These files contain note paths, content hashes and vectors, not note text; they are subject to your vault's sync. Nothing is read or written outside the vault and Obsidian's storage for this device. |
+| File system and storage | Reads notes through Obsidian and saves plugin settings in `data.json`. Models, index and analysis are stored in IndexedDB on this device. Opening an unresolved note in the link graph creates it; **Link** on a suggestion adds a link at the end of a note; reviewed research proposals modify only the individually approved notes. Optional index sharing writes a `manifest.json` and [safetensors](https://github.com/huggingface/safetensors) files in a visible vault folder (**Semantic Atlas** by default), and the computer's landscape analysis in `analysis.safetensors`, and removes the obsolete snapshot files there (earlier JSON shards, emptied buckets). These files contain note paths, content hashes, vectors and analysis results (clusters with their names and keywords, measures, map positions, suggested links), not note text; they are subject to your vault's sync. A phone or tablet keeps the analysis it computed in IndexedDB. Nothing is read or written outside the vault and Obsidian's storage for this device. |
 | Clipboard | Writes links or explicitly selected sources and excerpts when you choose to copy them. Never reads the clipboard. |
 | Other capabilities | WebAssembly and Web Workers bundled in `main.js`, IndexedDB, Canvas 2D and WebGL 2 for the 3D view. The optional language model can use a key stored in Obsidian's secret storage. |
 | Bundled code | The WebAssembly modules are compiled from the Rust sources of [semantic-atlas-engine](https://github.com/SemanticAtlas/semantic-atlas-engine) (MIT) by reproducible builds, at the versions pinned in `package-lock.json`; the multithreaded one is embedded gzipped. `main.js` is minified, not obfuscated, and is the same byte for byte when rebuilt from this repository; each release attests its build provenance. |
@@ -123,6 +123,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+### Added
+
+- Shared analysis: with index sharing on, the computer also shares its landscape analysis (`analysis.safetensors`, at most every ten minutes). A phone or tablet reading the snapshot uses it when it matches the notes it has read, instead of computing the analysis again (close to a minute on a large vault); otherwise it computes it once and keeps it for the next starts.
+- Two-finger pinch to zoom and move in the map (2D and 3D), the explorer and the link graphs, from Semantic Atlas core 0.25.0.
+
+### Changed
+
+- A phone or tablet no longer reads the shared snapshot again when the sync touches its files without changing its manifest.
+- The pinch of the local link graph now comes from the core library, the same in every view.
 
 ## [0.2.1] - 2026-12-05
 
@@ -417,7 +427,7 @@ Changing the layout moves the notes smoothly (instantly with reduced motion). Un
 
 **View: Space (3D)** shows the notes in three dimensions (t-SNE, UMAP or PaCMAP computed in 3D), with the same colours, sizes, links, cluster names (facing you, fainter when far), card, sub-maps and drift.
 
-- Drag to turn around, Shift-drag (or right-drag) to move, wheel to zoom.
+- Drag to turn around, Shift-drag (or right-drag) to move, wheel or a two-finger pinch to zoom.
 - Choose **Navigation widget** in the map toolbar: off, cube, axes or sphere. The choice is available in both 2D and 3D; the widget itself appears only in 3D. Each follows the camera and can be dragged to orbit. Click a cube face, edge or corner, or an axis marker on the axes and sphere, to look from that direction without changing the target or distance. Curved arrows turn by 45 degrees; the compass points N, E, S and W select the graph's axes (they are not geographic directions). The home button fits the graph and restores its initial orientation. Focus the widget and use the arrow keys or Home for the same actions. The choice, including off, is saved with the view.
 - The navigation widget is provided by [Orbit Gizmo](https://github.com/SemanticAtlas/orbit-gizmo), bundled with the plugin at a pinned revision. **Show 3D navigation widget** in plugin settings can hide it globally in all open views; it is enabled by default. When the global setting is off, the toolbar explains why the chosen widget is hidden.
 - The 3D controls can show an opaque ground grid extending to the horizon and stars, switch between perspective and orthographic projection, and adjust lighting, appearance and exposure. The ground hides notes and stars on its far side. These settings are kept with the explorer view.
@@ -452,7 +462,7 @@ Measured in the engine's tests (specification, section 8.4): kinetic energy decr
 - **Size by**: links, page rank, centrality in its cluster, recent activity, or the same size.
 - **Legend**: hover an entry to highlight its notes; select it to show them alone.
 - **Links shown**: links, embeds, properties and suggested links (dashed), each on or off. With many links, only those of the hovered or selected note are drawn.
-- **Navigation**: drag to move, wheel or the zoom buttons to zoom, **Show everything** to fit the map, and **Expand graph** to fill the Obsidian window. Escape or the restore button exits the expanded view. Click a note to select it, double-click to open it. With the keyboard, on the map: arrows move, + and − zoom, 0 shows everything, J and K select the previous and next note (announced), Enter opens it, Escape clears the selection.
+- **Navigation**: drag to move, wheel, a two-finger pinch or the zoom buttons to zoom (the pinch also moves the map with the fingers), **Show everything** to fit the map, and **Expand graph** to fill the Obsidian window. Escape or the restore button exits the expanded view. Click a note to select it, double-click to open it. With the keyboard, on the map: arrows move, + and − zoom, 0 shows everything, J and K select the previous and next note (announced), Enter opens it, Escape clears the selection.
 - The display choices are saved with the view.
 
 ## Card of the selected note
@@ -489,7 +499,7 @@ Your decisions are saved in the plugin's settings (they follow renamed notes) an
 
 ## Not yet
 
-Two-finger pinch zoom in the explorer, bringing small isolated groups closer and spreading overlapping notes (post-processing of the projections), and WebGL for the 2D map above 2,000 notes come later.
+Bringing small isolated groups closer and spreading overlapping notes (post-processing of the projections), and WebGL for the 2D map above 2,000 notes come later.
 
 
 <!-- docs/LANDSCAPE.md -->
@@ -567,7 +577,7 @@ The analysis runs in a background worker, with the Semantic Atlas engine (WebAss
 3. names, roles (core, connector, peripheral), centralities on the explicit links (PageRank, betweenness, core number, articulation points);
 4. map layout with a force simulation of the semantic graph.
 
-It takes about a second for 500 notes. The last analysis (clusters, names and positions) is kept in this device's index database, to keep identifiers and the map stable; it is deleted with the other data by **Clear all data of the plugin**.
+It takes about a second for 500 notes. The last analysis (clusters, names and positions) is kept in this device's index database, to keep identifiers and the map stable; it is deleted with the other data by **Clear all data of the plugin**. On a phone or tablet that reads a shared index, the analysis shared by the computer is used when it matches the notes read, and otherwise the analysis computed on the device is kept for the next starts (see [Shared analysis](SEMANTIC-INDEX.md#shared-analysis)).
 
 
 <!-- docs/LINK-GRAPH.md -->
@@ -888,9 +898,11 @@ By default the index does not run on phones and tablets (memory and battery). Tw
 
 Measured on 516 notes: snapshot of 337 KB written in 0.1 s; related notes read from it match the full index.
 
-The JSON files are only the optional sync snapshot, not the local IndexedDB index used to resume work. Their vectors are quantized to one byte per dimension, then encoded as base64 (about one-third overhead); paths and hashes add more. Each update currently rewrites the shards, so large vaults can incur substantial sync traffic. In a synthetic 13,000-note benchmark, 384-dimensional vectors produced 8.2 MB of JSON versus 5.9 MB gzipped; 1,024-dimensional vectors produced 19.3 MB versus 14.3 MB gzipped. Actual sizes vary with paths, hashes and vectors. A binary format could reduce size, but needs a versioned migration, compatible readers and sync settings; it has not been introduced here.
+The snapshot files are only the optional sync copy, not the local IndexedDB index used to resume work.
 
+### Shared analysis
 
+With sharing on, the computer also writes its last landscape analysis (clusters, roles, measures, map positions, nearest neighbours, suggested links) next to the snapshot, in `analysis.safetensors`, at most every ten minutes. A phone or tablet reading the snapshot uses it when it was made from exactly the notes and content of the snapshot it has read (a fingerprint of the note paths and content hashes), instead of computing the analysis again: on a large vault, this saves close to a minute at each start. Otherwise the device computes the analysis itself, once, and keeps it in its own storage for the next starts until the snapshot changes. The words of the notes, used to explain suggested links, are read in the background. A snapshot whose manifest has not changed is not read again when its files are touched by the sync.
 
 ## Snapshot format
 
@@ -899,6 +911,8 @@ The snapshot is meant to be read by other tools too. `manifest.json` (format 2) 
 - `vectors`: int8, notes × dims;
 - `scales`: float32, one per note: a note's vector is `vectors[i] × scales[i]`, normalised to unit length;
 - metadata `ids` and `hashes`: JSON arrays of the note paths and content hashes, in the order of the rows.
+
+`analysis.safetensors` (format `semantic-atlas-analysis-1` in its metadata) holds one tensor per measure of the notes, in the order of the metadata `ids`: `cluster` and `core_number` (int32), `role` (int8: core, connector, peripheral) and `articulation` (int8), the float32 measures (`stability`, `participation`, `withinModuleZ`, `centrality`, `isolation`, `isolationCentile`, `pagerank`, `betweenness`, `x`, `y`), `knn_neighbours` (uint32, notes × k, positions in `ids`) and `knn_similarities` (float32), and `similarity_centiles` (float64). The clusters, near duplicates, quality and suggested links are JSON in the metadata `analysis`.
 
 In Python:
 

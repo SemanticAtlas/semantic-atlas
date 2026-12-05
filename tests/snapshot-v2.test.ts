@@ -34,6 +34,26 @@ describe('safetensors', () => {
 		expect(Array.from(back.tensors.get('scales')!.data as Float32Array)).toEqual([0.5, 2]);
 	});
 
+	it('also stores I32, U32 and F64 tensors, each aligned on its size', () => {
+		const bytes = encodeSafetensors(
+			[
+				{ name: 'flags', dtype: 'I8', shape: [3], data: Int8Array.of(1, 0, 1) },
+				{ name: 'cluster', dtype: 'I32', shape: [3], data: Int32Array.of(-1, 5, 7) },
+				{ name: 'neighbours', dtype: 'U32', shape: [3, 1], data: Uint32Array.of(2, 0, 1) },
+				{ name: 'centiles', dtype: 'F64', shape: [2], data: Float64Array.of(0.25, 0.5) },
+			],
+			{},
+		);
+		const back = decodeSafetensors(bytes);
+		expect(Array.from(back.tensors.get('cluster')!.data)).toEqual([-1, 5, 7]);
+		expect(Array.from(back.tensors.get('neighbours')!.data)).toEqual([2, 0, 1]);
+		expect(Array.from(back.tensors.get('centiles')!.data)).toEqual([0.25, 0.5]);
+		const n = Number(new DataView(bytes.buffer, bytes.byteOffset).getBigUint64(0, true));
+		const header = JSON.parse(new TextDecoder().decode(bytes.subarray(8, 8 + n))) as Record<string, { data_offsets: number[] }>;
+		expect(header.cluster!.data_offsets[0]! % 4).toBe(0);
+		expect(header.centiles!.data_offsets[0]! % 8).toBe(0);
+	});
+
 	it('refuses a truncated file', () => {
 		const bytes = encodeSafetensors([{ name: 'x', dtype: 'F32', shape: [4], data: new Float32Array(4) }], {});
 		expect(() => decodeSafetensors(bytes.subarray(0, bytes.length - 3))).toThrow();

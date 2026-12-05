@@ -71,4 +71,4 @@ The analysis runs in a background worker, with the Semantic Atlas engine (WebAss
 3. names, roles (core, connector, peripheral), centralities on the explicit links (PageRank, betweenness, core number, articulation points);
 4. map layout with a force simulation of the semantic graph.
 
-It takes about a second for 500 notes. The last analysis (clusters, names and positions) is kept in this device's index database, to keep identifiers and the map stable; it is deleted with the other data by **Clear all data of the plugin**.
+It takes about a second for 500 notes. The last analysis (clusters, names and positions) is kept in this device's index database, to keep identifiers and the map stable; it is deleted with the other data by **Clear all data of the plugin**. On a phone or tablet that reads a shared index, the analysis shared by the computer is used when it matches the notes read, and otherwise the analysis computed on the device is kept for the next starts (see [Shared analysis](SEMANTIC-INDEX.md#shared-analysis)).

@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Shared analysis: with index sharing on, the computer also shares its landscape analysis (`analysis.safetensors`, at most every ten minutes). A phone or tablet reading the snapshot uses it when it matches the notes it has read, instead of computing the analysis again (close to a minute on a large vault); otherwise it computes it once and keeps it for the next starts.
+- Two-finger pinch to zoom and move in the map (2D and 3D), the explorer and the link graphs, from Semantic Atlas core 0.25.0.
+
+### Changed
+
+- A phone or tablet no longer reads the shared snapshot again when the sync touches its files without changing its manifest.
+- The pinch of the local link graph now comes from the core library, the same in every view.
+
 ## [0.2.1] - 2026-12-05
 
 ### Added

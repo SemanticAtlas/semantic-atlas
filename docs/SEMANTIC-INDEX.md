@@ -177,9 +177,11 @@ By default the index does not run on phones and tablets (memory and battery). Tw
 
 Measured on 516 notes: snapshot of 337 KB written in 0.1 s; related notes read from it match the full index.
 
-The JSON files are only the optional sync snapshot, not the local IndexedDB index used to resume work. Their vectors are quantized to one byte per dimension, then encoded as base64 (about one-third overhead); paths and hashes add more. Each update currently rewrites the shards, so large vaults can incur substantial sync traffic. In a synthetic 13,000-note benchmark, 384-dimensional vectors produced 8.2 MB of JSON versus 5.9 MB gzipped; 1,024-dimensional vectors produced 19.3 MB versus 14.3 MB gzipped. Actual sizes vary with paths, hashes and vectors. A binary format could reduce size, but needs a versioned migration, compatible readers and sync settings; it has not been introduced here.
+The snapshot files are only the optional sync copy, not the local IndexedDB index used to resume work.
 
+### Shared analysis
 
+With sharing on, the computer also writes its last landscape analysis (clusters, roles, measures, map positions, nearest neighbours, suggested links) next to the snapshot, in `analysis.safetensors`, at most every ten minutes. A phone or tablet reading the snapshot uses it when it was made from exactly the notes and content of the snapshot it has read (a fingerprint of the note paths and content hashes), instead of computing the analysis again: on a large vault, this saves close to a minute at each start. Otherwise the device computes the analysis itself, once, and keeps it in its own storage for the next starts until the snapshot changes. The words of the notes, used to explain suggested links, are read in the background. A snapshot whose manifest has not changed is not read again when its files are touched by the sync.
 
 ## Snapshot format
 
@@ -188,6 +190,8 @@ The snapshot is meant to be read by other tools too. `manifest.json` (format 2) 
 - `vectors`: int8, notes × dims;
 - `scales`: float32, one per note: a note's vector is `vectors[i] × scales[i]`, normalised to unit length;
 - metadata `ids` and `hashes`: JSON arrays of the note paths and content hashes, in the order of the rows.
+
+`analysis.safetensors` (format `semantic-atlas-analysis-1` in its metadata) holds one tensor per measure of the notes, in the order of the metadata `ids`: `cluster` and `core_number` (int32), `role` (int8: core, connector, peripheral) and `articulation` (int8), the float32 measures (`stability`, `participation`, `withinModuleZ`, `centrality`, `isolation`, `isolationCentile`, `pagerank`, `betweenness`, `x`, `y`), `knn_neighbours` (uint32, notes × k, positions in `ids`) and `knn_similarities` (float32), and `similarity_centiles` (float64). The clusters, near duplicates, quality and suggested links are JSON in the metadata `analysis`.
 
 In Python:
 

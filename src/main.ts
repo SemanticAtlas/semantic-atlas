@@ -309,6 +309,8 @@ export default class SemanticAtlasPlugin extends Plugin {
 					if (file instanceof TFile) this.onNoteChanged(file);
 				}),
 			);
+			// The analysis shared by the computer: taken at once when it matches the snapshot in use.
+			this.index.onSharedAnalysis = () => void this.analysis.run(true);
 			// A snapshot shared by another device may arrive after start-up (sync, copy).
 			this.registerEvent(this.app.vault.on('create', (file) => this.index.onVaultFile(file.path)));
 			this.registerEvent(this.app.vault.on('modify', (file) => this.index.onVaultFile(file.path)));
