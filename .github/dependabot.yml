@@ -18,6 +18,9 @@ updates:
       # Types follow the oldest supported Node.js (22).
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']
+      # The Semantic Atlas libraries are git dependencies (core-dist-vX tags), bumped by hand with
+      # each release: Dependabot misorders these tags and proposed downgrades.
+      - dependency-name: '@semanticatlas/*'
   - package-ecosystem: github-actions
     directory: /
     schedule:
