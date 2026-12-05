@@ -1,6 +1,6 @@
 {
 	"name": "semantic-atlas",
-	"version": "0.2.5",
+	"version": "0.2.6",
 	"description": "Map your vault by meaning: related notes, semantic search, themes, bridges between topics and missing links, computed on your device.",
 	"private": true,
 	"type": "module",
