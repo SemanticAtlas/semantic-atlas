@@ -45,4 +45,3 @@ check: lint typecheck test build size reproducible docs
 # Bump the version (patch, minor or major) in package.json, manifest.json and versions.json
 bump level:
     npm version {{level}} --no-git-tag-version
-    node version-bump.mjs
