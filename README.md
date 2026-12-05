@@ -49,6 +49,8 @@ For more desktop and mobile captures, see the [Obsidian feature gallery](https:/
 
 ## Installation
 
+Requires **Obsidian 1.13.4** or later, on desktop or mobile (version 0.2.6 was the last for Obsidian 1.11.4 to 1.13.3). The settings appear in Obsidian's settings search.
+
 Not yet published in the community directory. **Preview versions** (starting with `0.1.0`) are GitHub pre-releases, for testers:
 
 - **With [BRAT](https://github.com/TfTHacker/obsidian42-brat)** (recommended, it also brings later previews): install and enable BRAT from the community plugins, run **BRAT: Add a beta plugin for testing**, enter `SemanticAtlas/semantic-atlas-obsidian`, then enable **Semantic Atlas** in **Settings → Community plugins**.

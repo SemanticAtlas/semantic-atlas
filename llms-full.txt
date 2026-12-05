@@ -51,6 +51,8 @@ For more desktop and mobile captures, see the [Obsidian feature gallery](https:/
 
 ## Installation
 
+Requires **Obsidian 1.13.4** or later, on desktop or mobile (version 0.2.6 was the last for Obsidian 1.11.4 to 1.13.3). The settings appear in Obsidian's settings search.
+
 Not yet published in the community directory. **Preview versions** (starting with `0.1.0`) are GitHub pre-releases, for testers:
 
 - **With [BRAT](https://github.com/TfTHacker/obsidian42-brat)** (recommended, it also brings later previews): install and enable BRAT from the community plugins, run **BRAT: Add a beta plugin for testing**, enter `SemanticAtlas/semantic-atlas-obsidian`, then enable **Semantic Atlas** in **Settings → Community plugins**.
@@ -123,6 +125,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+### Changed
+
+- **Requires Obsidian 1.13.4 or later** (0.2.6 remains the last version for 1.11.4 to 1.13.3). The settings are declared with Obsidian's settings API (`getSettingDefinitions`) instead of being drawn by hand: Obsidian's settings search now finds them, and conditional rows (language model, date property, Clipstral) are shown or hidden in place.
+- The interest axes are an Obsidian settings list, with its own add and delete buttons.
+
+### Fixed
+
+- The description of the snapshot folder said JSON files; it holds a `manifest.json`, safetensors files and the shared analysis.
 
 ## [0.2.6] - 2026-12-05
 
@@ -724,7 +735,8 @@ This is the release runbook for the first Obsidian community submission, not a c
 - [ ] Resolve policy questions with the directory reviewers: the policy prohibits installing or updating a plugin or its dependencies. The optional model download fetches data weights, not executable plugin code, but its treatment under that policy must be confirmed. Likewise disclose the bundled, compressed WebAssembly and its reproducible sources; do not assume the automated scan will accept it.
 - [x] Run `just check` on the release commit and review any warnings. Check that the release version matches in `package.json`, `manifest.json` and `versions.json`, and that the identifier and name are still available in the directory. Done for **0.2.5** on 2026-12-05: 277 tests, 11 lint warnings (sentence case of product names such as Clipstral, Brave and Ollama, and the settings search API), no error; versions match; `semantic-atlas` and `Semantic Atlas` are not among the 11,241 plugins of `community-plugins.json`. The release `main.js` is reproducible and attested.
 - [ ] Exercise installation, model consent and offline import, indexing, the views, optional language-model consent, data clearing and reload in Obsidian (done on 2026-12-05 except offline import through the file picker, language-model consent and iOS; see below). Check both desktop and mobile, including a shared index and a locally indexed device; record the app and OS versions and any limitations. The declared minimum Obsidian version also needs verification.
-  - Minimum version, 2026-12-05: Obsidian **1.11.4** (official AppImage, SHA-256 checked), Linux with software rendering, 516-note test vault, plugin 0.1.3. Model consent and real download from GitHub (129 MB), indexing (516 notes, 3 threads), the link graph (global and local), landscape, explorer in 2D and 3D (WebGL), related notes, search by meaning, statistics, research and discovery views, index snapshot (format 2), reload (index ready in 2.7 s) and data clearing with the model all worked without console errors. The declared minimum 1.11.4 is kept.
+  - Minimum version raised to **1.13.4** for 0.3.0 (declarative settings, accepted on 2026-12-05): Obsidian 1.13.4 (official AppImage, SHA-256 checked against the GitHub release digest), Linux, 516-note test vault: the settings tab renders, Obsidian's settings search finds its rows, conditional rows and the interest-axis list work, no console error. The same checks pass in 1.15.1.
+  - Previous minimum, 2026-12-05: Obsidian **1.11.4** (official AppImage, SHA-256 checked), Linux with software rendering, 516-note test vault, plugin 0.1.3. Model consent and real download from GitHub (129 MB), indexing (516 notes, 3 threads), the link graph (global and local), landscape, explorer in 2D and 3D (WebGL), related notes, search by meaning, statistics, research and discovery views, index snapshot (format 2), reload (index ready in 2.7 s) and data clearing with the model all worked without console errors. The declared minimum 1.11.4 is kept.
   - Android, 2026-12-05: Obsidian **1.15.1**, Pixel 10, synthetic 85-note vault, plugin 0.1.3. With **Index on phones and tablets**: data clearing with the model, real model download on the phone (129 MB in 14 s), local indexing (85 notes in 17 s, one thread), related notes, local link graph, landscape and explorer, search by meaning; no console errors. In the personal vault of 13,600 notes, a computer's snapshot was read at start-up (13,496 notes). Not covered: offline import through the file picker, language-model consent, manual gestures. Finding: on a phone the landscape's options fill the screen before the map.
   - Desktop smoke check: Obsidian **1.11.4**, Linux with software rendering, synthetic 25-note vault. Model consent and download, indexing, analysis, related notes, link graph, landscape and explorer in 2D and 3D worked. This does not cover offline import, reload, data clearing, language-model consent, mobile or physical GPU compatibility.
   - Mobile partial check: Obsidian **1.15.1**, Pixel 10, Android **17**, synthetic 85-note vault. A desktop index snapshot loaded read-only; the link graph, landscape, explorer, 2D, 3D and free physics rendered. The link graph's expanded view and zoom controls were checked, including zoom in and out with injected two-finger touch events; manual gestures have not been checked. This does not cover local indexing, model consent, other touch interactions, data clearing, language-model consent or iOS. The 3D view had a grey background in the dark theme.
@@ -1007,7 +1019,7 @@ The local link graph groups its settings and colour legend under **Graph options
 | D5 | Modèle par défaut (décidé le 2026-11-28, spike S2) | **granite-embedding-97m-multilingual-r2 en Q8_0 maison** (Apache-2.0, 384 d, sans préfixe, 104 Mo + tokeniseur 25 Mo). Sur 480 introductions Wikipédia FR/EN : pureté thématique 0,686 contre 0,615, traductions retrouvées (MRR) 0,975 contre 0,663. Surtout, e5 garde 93 % de voisins dans la même langue, ce qui couperait les cartes par langue | multilingual-e5-small en Q8_0 maison (plus rapide d'environ 10 à 20 %) |
 | D6 | Téléchargement du modèle | Consentement explicite, SHA-256 vérifié, téléchargement par tranches `Range`, import manuel hors ligne, jamais de mise à jour silencieuse. **Hébergement (décidé le 2026-11-28) : nos fichiers Q8_0 en assets de releases GitHub** de l'organisation `SemanticAtlas`, versionnés, avec leur licence et leur attribution (granite : Apache-2.0, e5 : MIT) | Hugging Face |
 | D7 | Stockage de l'index | **IndexedDB local à l'appareil** + **instantané optionnel** en éclats ≤ 4 Mo dans un dossier visible du vault | Dossier de l'extension (rejeté) |
-| D8 | `minAppVersion` | **1.11.4** (`SecretStorage`) | 1.13.0 (réglages déclaratifs) |
+| D8 | `minAppVersion` | **1.13.4** depuis la 0.3.0 (réglages déclaratifs `getSettingDefinitions()`, première version 1.13 publique) ; 1.11.4 jusqu'à la 0.2.6 | 1.11.4 avec `display()` en repli (rejeté le 2026-12-05 : double code de réglages) |
 | D9 | Fonction de qualité Leiden (décidé le 2026-11-28, spike S3) | **Modularité, γ = 1 par défaut**, sur le graphe kNN corrigé par mise à l'échelle locale. Sur les 480 documents de S2, elle obtient une AMI de 0,627 contre 0,608 pour CPM ; aucun des deux ne retrouve les petits thèmes, mais le test n'était pas concluant. La règle « CPM seulement s'il gagne au moins 0,02 d'AMI et retrouve les petits thèmes » n'est pas remplie | CPM (implémenté dans le moteur, disponible en réglage) |
 | D10 | Mobile | Lecture de l'instantané, recherche BM25 + expansion par vecteurs, pas de modèle local par défaut | Modèle local opt-in (tablettes) |
 | D11 | Vue « Relations » | Nouvelle vue du graphe des liens, partageant modèle, physique et rendu avec Explorer | Préréglage d'Explorer |
@@ -1399,7 +1411,9 @@ Fonctionnement retenu :
 
 ### 6.8 D8 — `minAppVersion`
 
-**1.11.4** (sortie le 2026-01-12). C'est la plus petite version qui couvre toutes les API prévues :
+**Depuis la 0.3.0 (2026-12-05) : 1.13.4.** Les réglages sont déclarés par `getSettingDefinitions()` (API 1.13.0), ce qui les rend trouvables par la recherche des paramètres d'Obsidian ; `display()` est déprécié depuis 1.13.0 et l'examen du répertoire le signale. Nous avons choisi de ne plus prendre en charge les versions antérieures plutôt que de garder deux codes de réglages. 1.13.4 est la première version 1.13 publique (les précédentes étaient en accès anticipé) ; le plugin y a été vérifié le 2026-12-05.
+
+Jusqu'à la 0.2.6 : **1.11.4** (sortie le 2026-01-12). C'était la plus petite version qui couvrait toutes les API prévues :
 
 - `SecretStorage` 1.11.4 ;
 - `getLanguage` 1.8.7 ;

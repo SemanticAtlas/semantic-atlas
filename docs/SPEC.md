@@ -31,7 +31,7 @@
 | D5 | Modèle par défaut (décidé le 2026-11-28, spike S2) | **granite-embedding-97m-multilingual-r2 en Q8_0 maison** (Apache-2.0, 384 d, sans préfixe, 104 Mo + tokeniseur 25 Mo). Sur 480 introductions Wikipédia FR/EN : pureté thématique 0,686 contre 0,615, traductions retrouvées (MRR) 0,975 contre 0,663. Surtout, e5 garde 93 % de voisins dans la même langue, ce qui couperait les cartes par langue | multilingual-e5-small en Q8_0 maison (plus rapide d'environ 10 à 20 %) |
 | D6 | Téléchargement du modèle | Consentement explicite, SHA-256 vérifié, téléchargement par tranches `Range`, import manuel hors ligne, jamais de mise à jour silencieuse. **Hébergement (décidé le 2026-11-28) : nos fichiers Q8_0 en assets de releases GitHub** de l'organisation `SemanticAtlas`, versionnés, avec leur licence et leur attribution (granite : Apache-2.0, e5 : MIT) | Hugging Face |
 | D7 | Stockage de l'index | **IndexedDB local à l'appareil** + **instantané optionnel** en éclats ≤ 4 Mo dans un dossier visible du vault | Dossier de l'extension (rejeté) |
-| D8 | `minAppVersion` | **1.11.4** (`SecretStorage`) | 1.13.0 (réglages déclaratifs) |
+| D8 | `minAppVersion` | **1.13.4** depuis la 0.3.0 (réglages déclaratifs `getSettingDefinitions()`, première version 1.13 publique) ; 1.11.4 jusqu'à la 0.2.6 | 1.11.4 avec `display()` en repli (rejeté le 2026-12-05 : double code de réglages) |
 | D9 | Fonction de qualité Leiden (décidé le 2026-11-28, spike S3) | **Modularité, γ = 1 par défaut**, sur le graphe kNN corrigé par mise à l'échelle locale. Sur les 480 documents de S2, elle obtient une AMI de 0,627 contre 0,608 pour CPM ; aucun des deux ne retrouve les petits thèmes, mais le test n'était pas concluant. La règle « CPM seulement s'il gagne au moins 0,02 d'AMI et retrouve les petits thèmes » n'est pas remplie | CPM (implémenté dans le moteur, disponible en réglage) |
 | D10 | Mobile | Lecture de l'instantané, recherche BM25 + expansion par vecteurs, pas de modèle local par défaut | Modèle local opt-in (tablettes) |
 | D11 | Vue « Relations » | Nouvelle vue du graphe des liens, partageant modèle, physique et rendu avec Explorer | Préréglage d'Explorer |
@@ -423,7 +423,9 @@ Fonctionnement retenu :
 
 ### 6.8 D8 — `minAppVersion`
 
-**1.11.4** (sortie le 2026-01-12). C'est la plus petite version qui couvre toutes les API prévues :
+**Depuis la 0.3.0 (2026-12-05) : 1.13.4.** Les réglages sont déclarés par `getSettingDefinitions()` (API 1.13.0), ce qui les rend trouvables par la recherche des paramètres d'Obsidian ; `display()` est déprécié depuis 1.13.0 et l'examen du répertoire le signale. Nous avons choisi de ne plus prendre en charge les versions antérieures plutôt que de garder deux codes de réglages. 1.13.4 est la première version 1.13 publique (les précédentes étaient en accès anticipé) ; le plugin y a été vérifié le 2026-12-05.
+
+Jusqu'à la 0.2.6 : **1.11.4** (sortie le 2026-01-12). C'était la plus petite version qui couvrait toutes les API prévues :
 
 - `SecretStorage` 1.11.4 ;
 - `getLanguage` 1.8.7 ;

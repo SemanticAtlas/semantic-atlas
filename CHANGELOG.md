@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Requires Obsidian 1.13.4 or later** (0.2.6 remains the last version for 1.11.4 to 1.13.3). The settings are declared with Obsidian's settings API (`getSettingDefinitions`) instead of being drawn by hand: Obsidian's settings search now finds them, and conditional rows (language model, date property, Clipstral) are shown or hidden in place.
+- The interest axes are an Obsidian settings list, with its own add and delete buttons.
+
+### Fixed
+
+- The description of the snapshot folder said JSON files; it holds a `manifest.json`, safetensors files and the shared analysis.
+
 ## [0.2.6] - 2026-12-05
 
 ### Changed

@@ -8,7 +8,7 @@ export default defineConfig({
 			return undefined;
 		},
 		load(id) {
-			if (id === '\0test:obsidian') return 'export const Platform = { isMobile: true }; export class TFile {} export const normalizePath = x => x, getAllTags = () => [], parseFrontMatterAliases = () => [], requestUrl = () => {};';
+			if (id === '\0test:obsidian') return 'export const Platform = { isMobile: true }; export class TFile {} export const normalizePath = x => x, getAllTags = () => [], parseFrontMatterAliases = () => [], requestUrl = () => {}; export class PluginSettingTab { constructor(app) { this.app = app; } update() {} refreshDomState() {} hide() {} } export class Setting {} export class Notice {} export class SecretComponent {}';
 			if (id.startsWith('\0test:@semanticatlas/engine/')) return 'export default new Uint8Array();';
 			if (id.startsWith('\0test:virtual:')) return 'export default "";';
 			return undefined;
