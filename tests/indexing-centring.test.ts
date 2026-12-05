@@ -111,6 +111,40 @@ describe('centring in a shared index', () => {
 		await service.stop();
 	});
 
+	it('detects the languages of a shared index in the background with one revision, so the analysis is not restarted for each note', async () => {
+		const settings = { ...DEFAULT_SETTINGS.index };
+		const notes = [
+			{ id: 'fr.md', text: 'Le chat est sur la table et il dort dans la maison avec les enfants.' },
+			{ id: 'en.md', text: 'The cat is on the table and it sleeps in the house with the children.' },
+			{ id: 'de.md', text: 'Die Katze ist auf dem Tisch und schläft im Haus mit den Kindern.' },
+		];
+		const files = encodeSnapshot(
+			{ format: 1, modelId: settings.model, modelSha256: 'x', settingsHash: 'x', dims: 384, createdAt: 1 },
+			notes.map((n, i) => ({ id: n.id, hash: 'x', vector: vector(1, i) })),
+		);
+		const texts = new Map(files.map((file) => [`${settings.shareFolder}/${file.name}`, file.text]));
+		let open!: () => void;
+		const gate = new Promise<void>((resolve) => { open = resolve; });
+		const mdFiles = notes.map((n) => ({ path: n.id, basename: n.id.slice(0, -3) }));
+		const app = {
+			vault: {
+				getMarkdownFiles: () => mdFiles,
+				cachedRead: async (file: { path: string }) => { await gate; return notes.find((n) => n.id === file.path)!.text; },
+				adapter: { exists: async (path: string) => texts.has(path), read: async (path: string) => texts.get(path)! },
+			},
+		} as unknown as App;
+		const service = new IndexingService(app, () => settings, logger);
+		await service.start();
+		expect(service.isReadOnly()).toBe(true);
+		const before = service.revision();
+		const changed = vi.fn();
+		service.onChange(changed);
+		open();
+		await vi.waitFor(() => expect(changed).toHaveBeenCalled());
+		expect(service.revision()).toBe(before + 1);
+		await service.stop();
+	});
+
 	describe('Clipstral setup', () => {
 		it('terminates a provider worker that starts after cancellation', async () => {
 			const wasMobile = Platform.isMobile;

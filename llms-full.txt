@@ -124,6 +124,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- On a phone or tablet reading a shared index, the landscape and the map stayed on “Analysis of the vault in progress” with 0 notes for minutes: the languages of the notes, detected in the background after start-up, changed the index once per note, and each change restarted the analysis. They now change it once, at the end, so the analysis shared by the computer is shown at once.
+
 ## [0.2.2] - 2026-12-05
 
 ### Added

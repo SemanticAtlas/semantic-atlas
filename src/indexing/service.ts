@@ -575,16 +575,20 @@ export class IndexingService {
 		this.centredDirty = true;
 	}
 
-	/** Records the language of a note from its text; its vector is centred on that language. */
-	private setLang(id: string, title: string, text: string): void {
+	/**
+	 * Records the language of a note from its text; its vector is centred on that language.
+	 * Returns whether its vector changed; the revision changes too, unless `batch` (the caller
+	 * then changes it once for all its notes).
+	 */
+	private setLang(id: string, title: string, text: string, batch = false): boolean {
 		const lang = detectLanguage(`${title} ${text}`);
 		this.langs.set(id, lang);
 		const v = this.raw.get(id);
-		if (v && this.centring.langOf(id) !== lang) {
-			this.centring.add(id, v, lang);
-			this.centredDirty = true;
-			this.revisionCount++;
-		}
+		if (!v || this.centring.langOf(id) === lang) return false;
+		this.centring.add(id, v, lang);
+		this.centredDirty = true;
+		if (!batch) this.revisionCount++;
+		return true;
 	}
 
 	/** Rebuilds the centred indexes when notes or language means changed since the last query. */
@@ -1037,15 +1041,20 @@ export class IndexingService {
 
 	/** Words of every note, for the search without a model. */
 	private async buildTextIndex(generation: number): Promise<void> {
+		// One revision at the end, not one per note: each revision restarts the analysis, and
+		// reading 13,000 notes takes minutes on a phone.
+		let changed = false;
 		for (const file of this.app.vault.getMarkdownFiles()) {
 			if (this.stopped || !this.readOnly || generation !== this.generation) return;
 			if (!this.chunks.has(file.path)) continue;
 			const text = cleanMarkdown(await this.app.vault.cachedRead(file));
 			if (this.stopped || !this.readOnly || generation !== this.generation) return;
 			this.textIndex.set(file.path, file.basename, text);
-			this.setLang(file.path, file.basename, text);
+			if (this.setLang(file.path, file.basename, text, true)) changed = true;
 		}
-		if (!this.stopped && this.readOnly && generation === this.generation) this.set({});
+		if (this.stopped || !this.readOnly || generation !== this.generation) return;
+		if (changed) this.revisionCount++;
+		this.set({});
 	}
 
 	/** Writes the snapshot a minute after the index last changed, when sharing is on. */
