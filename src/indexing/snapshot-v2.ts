@@ -31,6 +31,8 @@ export interface SnapshotManifestV2 {
 	dims: number;
 	createdAt: number;
 	notes: number;
+	/** False while the computer is still indexing: the notes indexed so far. */
+	complete?: boolean;
 	/** How to read a bucket, for other tools. */
 	encoding: string;
 	buckets: SnapshotBucket[];

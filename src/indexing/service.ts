@@ -52,7 +52,7 @@ import { IndexHistory, type IndexRun } from './history';
 import { CLIPSTRAL_ID, CLIPSTRAL_SPEC, type IndexModelSpec } from './clipstral-model';
 import type { DesktopProvider } from './desktop-provider';
 import type { NoteHit, Passage } from './query-types';
-import { isSnapshotFile, reloadsSnapshot, type SnapshotStatus } from './snapshot-watch';
+import { isSnapshotFile, progressSnapshotDue, reloadsSnapshot, snapshotInfo, type SnapshotInfo, type SnapshotStatus } from './snapshot-watch';
 
 /** Time to wait after the last change of a shared snapshot's files before reading it. */
 const SNAPSHOT_SETTLE_MS = 3000;
@@ -132,6 +132,10 @@ export class IndexingService {
 	/** Last reading of a snapshot shared by another device. */
 	private snapshotInfo: SnapshotStatus = { loaded: false, notes: 0, createdAt: null, error: null };
 	private snapshotTimer: number | null = null;
+	/** When the snapshot was last written, and whether a writing runs. */
+	private snapshotWrittenAt: number | null = null;
+	private snapshotWriting = false;
+	private drainStartedAt = 0;
 	private performanceRestartPending = false;
 	private configurationRestartPending = false;
 	private runSettings: IndexSettings | null = null;
@@ -693,6 +697,7 @@ export class IndexingService {
 		const generation = this.generation;
 		const client = this.client;
 		const store = this.store;
+		this.drainStartedAt = Date.now();
 		let activeBatchStart: number | null = null;
 		const etaTimer = window.setInterval(() => {
 			if (generation !== this.generation || this.stopped || this.state.phase !== 'indexing' || this.configurationRestartPending || activeBatchStart === null) return;
@@ -751,6 +756,12 @@ export class IndexingService {
 					this.addToMemory(r);
 					const source = byId.get(r.id);
 					if (source) this.textIndex.set(r.id, r.title, cleanMarkdown(source.content));
+				}
+				// A long first indexing shares the notes indexed so far every few minutes.
+				if (progressSnapshotDue({ share: this.settings().share, readOnly: this.readOnly, lastWrite: this.snapshotWrittenAt, now: Date.now(), startedAt: this.drainStartedAt })) {
+					void this.writeSnapshot({ complete: false }).catch((error: unknown) => {
+						this.log.error(`semantic index: snapshot not written (${error instanceof Error ? error.message : String(error)})`);
+					});
 				}
 				const activeMs = performance.now() - batchStart;
 				this.rate.record(records.length, activeMs);
@@ -922,7 +933,7 @@ export class IndexingService {
 			}
 			const { meta, notes } = snapshot;
 			if (this.stopped || generation !== this.generation) return false;
-			this.snapshotInfo = { loaded: true, notes: notes.length, createdAt: meta.createdAt, error: null };
+			this.snapshotInfo = { loaded: true, notes: notes.length, createdAt: meta.createdAt, error: null, complete: !('complete' in meta) || meta.complete !== false };
 			this.readOnly = true;
 			// The vectors are those of the model that wrote the snapshot.
 			const snapshotSpec = meta.modelId === CLIPSTRAL_ID ? CLIPSTRAL_SPEC : (MODELS as Record<string, ModelSpec>)[meta.modelId];
@@ -990,9 +1001,29 @@ export class IndexingService {
 		}, 60_000);
 	}
 
-	/** Writes the snapshot now (only the vault's snapshot folder is touched). */
-	async writeSnapshot(): Promise<number> {
-		if (!this.store || this.readOnly) return 0;
+	/**
+	 * Writes the snapshot now (only the vault's snapshot folder is touched). `complete: false`
+	 * marks the notes indexed so far, while indexing goes on.
+	 */
+	async writeSnapshot(options: { complete?: boolean } = {}): Promise<number> {
+		if (!this.store || this.readOnly || this.snapshotWriting) return 0;
+		this.snapshotWriting = true;
+		try {
+			return await this.writeSnapshotNow(options.complete ?? true);
+		} finally {
+			this.snapshotWriting = false;
+		}
+	}
+
+	/** What the snapshot manifest of the vault says, if there is one. */
+	async vaultSnapshotInfo(): Promise<SnapshotInfo | null> {
+		const path = this.snapshotPath('manifest.json');
+		if (!(await this.app.vault.adapter.exists(path))) return null;
+		return snapshotInfo(await this.app.vault.adapter.read(path));
+	}
+
+	private async writeSnapshotNow(complete: boolean): Promise<number> {
+		if (!this.store) return 0;
 		const records = await this.store.allNotes();
 		const folder = normalizePath(this.settings().shareFolder);
 		// Format 2: only the buckets of the notes that changed are written again.
@@ -1003,10 +1034,11 @@ export class IndexingService {
 			async () => {
 				await this.app.vault.createFolder(folder);
 			},
-			{ modelId: this.spec.id, modelSha256: this.spec.assets.weights.sha256, settingsHash: settingsHash(this.activeSettings(), this.spec.assets.weights.sha256), dims: this.spec.dims, createdAt: Date.now() },
+			{ modelId: this.spec.id, modelSha256: this.spec.assets.weights.sha256, settingsHash: settingsHash(this.activeSettings(), this.spec.assets.weights.sha256), dims: this.spec.dims, createdAt: Date.now(), complete },
 			records.map((r) => ({ id: r.id, hash: r.hash, vector: r.vector })),
 		);
-		this.log.debug(`semantic index: snapshot of ${records.length} notes written (${written} files changed)`);
+		this.snapshotWrittenAt = Date.now();
+		this.log.debug(`semantic index: snapshot of ${records.length} notes written (${written} files changed${complete ? '' : ', indexing goes on'})`);
 		return records.length;
 	}
 

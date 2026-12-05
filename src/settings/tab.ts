@@ -1,6 +1,7 @@
 import { App, Notice, Platform, PluginSettingTab, SecretComponent, Setting, requestUrl } from 'obsidian';
 import { DEFAULT_MODEL, MODELS, type ModelSpec } from '@semanticatlas/core';
 import { threadsFor } from '../indexing/threads';
+import { snapshotWarnings } from '../indexing/snapshot-watch';
 import { PERFORMANCE_PRESETS, performanceDefaults } from './performance';
 import { GRAPH_KEY_OPTIONS, type GraphKeys } from '../views/graph-keyboard';
 import type SemanticAtlasPlugin from '../main';
@@ -527,8 +528,21 @@ export class SemanticAtlasSettingTab extends PluginSettingTab {
 					.onClick(async () => {
 						const n = await plugin.index.writeSnapshot();
 						new Notice(t('settings.share.written', { notes: n }));
+						this.display();
 					}),
 			);
+		// What the snapshot in the vault is, and why it may mislead the other devices.
+		const shareState = el.createDiv({ cls: 'setting-item-description semantic-atlas-share-state' });
+		void plugin.index.vaultSnapshotInfo().then((info) => {
+			if (!info) {
+				shareState.setText(t('settings.shareState.none'));
+				return;
+			}
+			shareState.createDiv({ text: t('settings.shareState.summary', { format: info.format, notes: info.notes, model: info.modelId, date: new Date(info.createdAt).toLocaleString() }) });
+			for (const key of snapshotWarnings(info, { share: plugin.settings.index.share, modelId: plugin.index.model.id })) {
+				shareState.createDiv({ cls: 'mod-warning', text: t(key) });
+			}
+		}).catch(() => shareState.setText(''));
 
 		new Setting(el)
 			.setName(t('settings.clear.name'))

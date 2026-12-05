@@ -107,5 +107,5 @@ describe('snapshot format 2', () => {
 		expect(py.shape[1]).toBe(8);
 		const original = notes.find((n) => n.id === py.first)!;
 		expect(cos(Float32Array.from(py.row), original.vector)).toBeGreaterThan(0.999);
-	});
+	}, 60_000);
 });

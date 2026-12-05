@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- During a long first indexing with sharing on, the notes indexed so far are written to the shared snapshot every ten minutes (marked partial), so phones and tablets can use them before the end; a phone says when the snapshot it uses is partial.
+- The sharing settings describe the snapshot found in the vault (format, notes, model, date) and warn when it may mislead the other devices: sharing off on this computer, another model, the earlier format, or a partial snapshot.
+
+### Changed
+
+- The indexing progress says that notes are saved as they go (“up to date or saved”), and that the current batch of four is saved when it ends, instead of “awaiting save”.
+
 ## [0.2.0] - 2026-12-05
 
 First release for the Obsidian community directory.

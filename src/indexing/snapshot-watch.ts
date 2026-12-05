@@ -25,11 +25,55 @@ export interface SnapshotStatus {
 	createdAt: number | null;
 	/** Why the last reading failed, if it did. */
 	error: string | null;
+	/** False for a snapshot written while the computer was still indexing. */
+	complete?: boolean;
 }
 
 /** Message for a phone or tablet that does not index on its own. */
-export function mobileIndexNotice(status: SnapshotStatus): { key: 'index.mobileSnapshot' | 'index.mobileSnapshotWaiting' | 'index.offMobile'; params: Record<string, string | number> } {
-	if (status.loaded) return { key: 'index.mobileSnapshot', params: { n: status.notes, date: status.createdAt === null ? '' : new Date(status.createdAt).toLocaleString() } };
+export function mobileIndexNotice(status: SnapshotStatus): { key: 'index.mobileSnapshot' | 'index.mobileSnapshotPartial' | 'index.mobileSnapshotWaiting' | 'index.offMobile'; params: Record<string, string | number> } {
+	if (status.loaded) return { key: status.complete === false ? 'index.mobileSnapshotPartial' : 'index.mobileSnapshot', params: { n: status.notes, date: status.createdAt === null ? '' : new Date(status.createdAt).toLocaleString() } };
 	if (status.error) return { key: 'index.mobileSnapshotWaiting', params: { reason: status.error } };
 	return { key: 'index.offMobile', params: {} };
+}
+
+/** Interval between the snapshots written while a long indexing runs. */
+export const PROGRESS_SNAPSHOT_MS = 10 * 60_000;
+
+/** True when a snapshot of the notes indexed so far should be written now (sharing on, long indexing). */
+export function progressSnapshotDue(s: { share: boolean; readOnly: boolean; lastWrite: number | null; now: number; startedAt: number }): boolean {
+	if (!s.share || s.readOnly) return false;
+	return s.now - (s.lastWrite ?? s.startedAt) >= PROGRESS_SNAPSHOT_MS;
+}
+
+/** What the snapshot manifest of the vault says. */
+export interface SnapshotInfo {
+	format: 1 | 2;
+	modelId: string;
+	createdAt: number;
+	notes: number;
+	complete: boolean;
+}
+
+export function snapshotInfo(manifest: string | null): SnapshotInfo | null {
+	if (manifest === null) return null;
+	try {
+		const m = JSON.parse(manifest) as { format?: unknown; modelId?: unknown; createdAt?: unknown; notes?: unknown; complete?: unknown };
+		if ((m.format !== 1 && m.format !== 2) || typeof m.modelId !== 'string' || typeof m.createdAt !== 'number' || typeof m.notes !== 'number') return null;
+		return { format: m.format, modelId: m.modelId, createdAt: m.createdAt, notes: m.notes, complete: m.complete !== false };
+	} catch {
+		return null;
+	}
+}
+
+export type SnapshotWarning = 'settings.shareState.off' | 'settings.shareState.model' | 'settings.shareState.format' | 'settings.shareState.partial';
+
+/** Why the snapshot in the vault may mislead the other devices. */
+export function snapshotWarnings(info: SnapshotInfo | null, ctx: { share: boolean; modelId: string }): SnapshotWarning[] {
+	if (!info) return [];
+	const out: SnapshotWarning[] = [];
+	if (!ctx.share) out.push('settings.shareState.off');
+	if (info.modelId !== ctx.modelId) out.push('settings.shareState.model');
+	if (info.format === 1) out.push('settings.shareState.format');
+	if (!info.complete) out.push('settings.shareState.partial');
+	return out;
 }
