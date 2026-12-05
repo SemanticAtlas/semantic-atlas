@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-05
+
 ### Added
 
 - Shared analysis: with index sharing on, the computer also shares its landscape analysis (`analysis.safetensors`, at most every ten minutes). A phone or tablet reading the snapshot uses it when it matches the notes it has read, instead of computing the analysis again (close to a minute on a large vault); otherwise it computes it once and keeps it for the next starts.
@@ -177,7 +179,8 @@ First preview, a GitHub pre-release for testers (install with BRAT). Not yet in 
 - Landscape view (command "Open the landscape", see `docs/LANDSCAPE.md`): map of the notes by cluster, cluster cards with renaming (a name given by hand follows the most central notes of its cluster, so it is kept across devices and after clearing the data), notes per cluster over time (year, quarter or month, by modification, creation or a date property), interest axes against clusters, and a "Quality of the analysis" panel (modularity, silhouette, stability, hubness, near duplicates, most isolated notes, with indicative thresholds). The analysis (Leiden clusters by consensus, names, roles, centralities, layout) runs in a background worker after indexing and keeps identifiers, names and positions from one run to the next; command "Update the analysis". Settings version 3 (migrated): cluster size, date source and property, interest axes, names given by hand. Tested in Obsidian 1.15.1 with 516 notes (analysis in under a second).
 - Link graph view (commands "Open link graph" and "Open local link graph"): explicit links, embeds and front-matter links from the metadata cache. It is laid out by the Semantic Atlas engine (WebAssembly, embedded) and offers a local graph by depth, optional ghost notes for links to notes not created yet, an accessible table of links, keyboard navigation and theme colours. The view state is saved. See `docs/LINK-GRAPH.md`. Tested in Obsidian 1.15.1 (desktop, light and dark themes, plugin reload).
 
-[Unreleased]: https://github.com/SemanticAtlas/semantic-atlas-obsidian/compare/0.2.1...HEAD
+[Unreleased]: https://github.com/SemanticAtlas/semantic-atlas-obsidian/compare/0.2.2...HEAD
+[0.2.2]: https://github.com/SemanticAtlas/semantic-atlas-obsidian/compare/0.2.1...0.2.2
 [0.2.1]: https://github.com/SemanticAtlas/semantic-atlas-obsidian/compare/0.2.0...0.2.1
 [0.2.0]: https://github.com/SemanticAtlas/semantic-atlas-obsidian/compare/0.1.3...0.2.0
 [0.1.3]: https://github.com/SemanticAtlas/semantic-atlas-obsidian/compare/0.1.2...0.1.3
