@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Landscape, **Over time**: on a phone, the group column of the table took the width of the longest group name, leaving little room for the periods. Long names now wrap beside their colour (at most about 28 % of the screen width, 16em on a computer).
+
 ## [0.2.4] - 2026-12-05
 
 ### Changed

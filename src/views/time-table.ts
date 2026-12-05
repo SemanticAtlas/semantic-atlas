@@ -36,7 +36,7 @@ export function renderTimeTable(body: HTMLElement, table: GrowthTable, t: Transl
 		tr.style.setProperty('--sa-swatch', colourOf(row.id));
 		const th = tr.createEl('th', { attr: { scope: 'row' } });
 		th.createSpan({ cls: 'semantic-atlas-swatch', attr: { 'aria-hidden': 'true' } });
-		th.createEl('button', { text: row.name, cls: 'semantic-atlas-time-link', attr: { 'aria-label': t('time.detail.groupLabel', { group: row.name }) } }).addEventListener('click', () => open(row.id));
+		th.createSpan({ cls: 'semantic-atlas-group-name' }).createEl('button', { text: row.name, cls: 'semantic-atlas-time-link', attr: { 'aria-label': t('time.detail.groupLabel', { group: row.name }) } }).addEventListener('click', () => open(row.id));
 		row.counts.forEach((count, i) => {
 			const period = table.periods[i]!;
 			const td = tr.createEl('td', i === now ? { cls: 'semantic-atlas-time-now' } : {});

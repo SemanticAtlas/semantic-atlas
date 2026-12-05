@@ -631,6 +631,23 @@
 	border-top-width: 1px;
 }
 
+/* Long group names wrap beside their swatch, so that the column leaves room for the periods (phones). */
+.semantic-atlas-growth tbody th .semantic-atlas-time-link {
+	display: inline;
+	max-width: none;
+	white-space: normal;
+	overflow-wrap: break-word;
+	text-align: start;
+}
+
+/* Its own width up to a cap: the table cannot squeeze it below, nor stretch it above. */
+.semantic-atlas-growth tbody th > .semantic-atlas-group-name {
+	display: inline-block;
+	width: max-content;
+	max-width: min(16em, 28vw);
+	vertical-align: top;
+}
+
 .semantic-atlas-growth .semantic-atlas-time-now {
 	background: color-mix(in srgb, var(--interactive-accent) 14%, transparent);
 }
