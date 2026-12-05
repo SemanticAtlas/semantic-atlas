@@ -125,6 +125,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Map and explorer: the connections of the selected note (lines and similarity percentages) could stay drawn at an earlier position and scale, away from the note, after the zoom or fit buttons or another animated camera move. The layer now follows the camera until it stops.
+
 ## [0.3.1] - 2026-12-05
 
 Documentation only: the same plugin as 0.3.0, with the README of the community directory page up to date.

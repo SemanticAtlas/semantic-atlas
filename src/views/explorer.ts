@@ -516,9 +516,10 @@ export class ExplorerController extends Component {
 			return el;
 		};
 		const current = (): ExplorerView | SpaceView | null => this.state.mode === '3d' ? this.space : this.explorer;
-		button(this.t('relations.zoomIn'), 'zoom-in', () => { const view = current(); if (view) zoomExplorer(view, 1.25); });
-		button(this.t('relations.zoomOut'), 'zoom-out', () => { const view = current(); if (view) zoomExplorer(view, 0.8); });
-		button(this.t('explorer.fit'), 'scan', () => current()?.fitAll());
+		// These move the camera without an event on the map: the focus overlay follows them.
+		button(this.t('relations.zoomIn'), 'zoom-in', () => { const view = current(); if (view) zoomExplorer(view, 1.25); this.invalidateFocus(100); });
+		button(this.t('relations.zoomOut'), 'zoom-out', () => { const view = current(); if (view) zoomExplorer(view, 0.8); this.invalidateFocus(100); });
+		button(this.t('explorer.fit'), 'scan', () => { current()?.fitAll(); this.invalidateFocus(100); });
 		const drifting = this.drift.timer !== null;
 		button(this.t(drifting ? 'explorer.driftStop' : 'explorer.driftStart'), drifting ? 'square' : 'play', () => {
 			if (this.drift.timer !== null) this.stopDrift();
@@ -833,6 +834,7 @@ export class ExplorerController extends Component {
 		fit.addEventListener('click', () => {
 			if (this.state.mode === '3d') this.space?.fitAll();
 			else this.explorer?.fitAll();
+			this.invalidateFocus(100);
 		});
 
 		const weakLabel = bar.createEl('label');

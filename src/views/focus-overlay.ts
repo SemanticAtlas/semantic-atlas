@@ -12,13 +12,29 @@ export interface FocusOverlayFrame {
 	projection: SpaceProjection;
 }
 
-/** A transparent annotation layer; the host graph retains pointer and keyboard control. */
+/** A comparable key of a camera state ('' for none). */
+export function cameraKey(state: ViewState | null): string {
+	return state ? JSON.stringify(state.camera) : '';
+}
+
+/** How long to keep redrawing after this frame: longer while the camera still moves. */
+const FOLLOW_MS = 150;
+export function drawUntil(until: number, now: number, previous: string, next: string): number {
+	return previous === next ? until : Math.max(until, now + FOLLOW_MS);
+}
+
+/**
+ * A transparent annotation layer; the host graph retains pointer and keyboard control. It is
+ * redrawn after the host's events and keeps following the camera while it moves (animated zoom,
+ * fit or centring, whatever started it), so it never stays drawn at an old camera.
+ */
 export class FocusOverlay {
 	private readonly canvas: HTMLCanvasElement;
 	private readonly win: Window;
 	private frame: number | null = null;
 	private until = 0;
 	private hiddenUntil = 0;
+	private lastCamera = '';
 
 	constructor(private readonly host: HTMLElement, private readonly current: () => FocusOverlayFrame | null) {
 		this.win = host.ownerDocument.defaultView!;
@@ -44,16 +60,19 @@ export class FocusOverlay {
 
 	private readonly drawFrame = (): void => {
 		this.frame = null;
-		this.draw();
+		const camera = this.draw();
+		this.until = drawUntil(this.until, this.win.performance.now(), this.lastCamera, camera);
+		this.lastCamera = camera;
 		if (this.win.performance.now() < this.until && !this.host.ownerDocument.hidden && this.host.isShown()) {
 			this.frame = this.win.requestAnimationFrame(this.drawFrame);
 		}
 	};
 
-	private draw(): void {
+	/** Draws the annotations; returns the key of the camera they were drawn for. */
+	private draw(): string {
 		const target = this.host.querySelector<HTMLCanvasElement>('.sa-explorer-canvas, .sa-space-gl');
 		const ctx = this.canvas.getContext('2d');
-		if (!target || !ctx) return;
+		if (!target || !ctx) return '';
 		const host = this.host.getBoundingClientRect();
 		const rect = target.getBoundingClientRect();
 		const ratio = this.win.devicePixelRatio || 1;
@@ -68,7 +87,8 @@ export class FocusOverlay {
 		ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
 		ctx.clearRect(0, 0, width, height);
 		const data = this.current();
-		if (!data || this.win.performance.now() < this.hiddenUntil || width <= 0 || height <= 0 || !data.visible.has(data.selected)) return;
+		const key = cameraKey(data?.camera ?? null);
+		if (!data || this.win.performance.now() < this.hiddenUntil || width <= 0 || height <= 0 || !data.visible.has(data.selected)) return key;
 		const { positions, camera } = data;
 		const indices = positions.indices;
 		const matrix = camera.kind === 'space' && 'target' in camera.camera
@@ -86,7 +106,7 @@ export class FocusOverlay {
 			return worldToScreen({ ...camera.camera, width, height }, x, y);
 		};
 		const origin = point(data.selected);
-		if (!origin) return;
+		if (!origin) return key;
 		const style = this.win.getComputedStyle(this.host);
 		const accent = style.getPropertyValue('--interactive-accent').trim() || '#8b5cf6';
 		const text = style.getPropertyValue('--text-normal').trim() || '#eeeeee';
@@ -128,6 +148,7 @@ export class FocusOverlay {
 		}
 		ctx.globalAlpha = 1;
 		ctx.setLineDash([]);
+		return key;
 	}
 
 	dispose(): void {
