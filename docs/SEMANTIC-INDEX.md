@@ -205,7 +205,7 @@ for bucket in manifest["buckets"]:
 vectors = np.vstack(rows)  # one row per note of `ids`
 ```
 
-These are the vectors before the per-language centring the plugin applies when it uses them. Snapshots written before version 0.1.3 (format 1, JSON files `index-001.json`…) are still read; a computer with 0.1.3 replaces them with format 2 the next time it writes. A phone or tablet needs 0.1.3 or later to read format 2.
+The plugin writes and reads these files with its own small TypeScript implementation of the [safetensors specification](https://github.com/huggingface/safetensors#format) (no library is bundled); its tests read the files back with the reference Python library `safetensors`. These are the vectors before the per-language centring the plugin applies when it uses them. Snapshots written before version 0.1.3 (format 1, JSON files `index-001.json`…) are still read; a computer with 0.1.3 replaces them with format 2 the next time it writes. A phone or tablet needs 0.1.3 or later to read format 2.
 ## Optional MCP companion
 
 The optional [desktop MCP companion](https://github.com/SemanticAtlas/semantic-atlas-obsidian-mcp) discovers the `semantic-atlas:read-api-v1:discover` in-process event. The provider returns version 1 status and search/related-note paths and scores, and refuses semantic queries while indexing is active. The companion provides its own access controls and review workflow. It requires a Semantic Atlas build containing this contract; see its documentation for compatibility and setup.
