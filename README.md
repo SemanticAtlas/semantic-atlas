@@ -17,7 +17,7 @@ Notes are processed on your device by default. Optional language-model requests 
 > - the [landscape](docs/LANDSCAPE.md): a unified 2D/3D map and explorer, clusters you can rename, themes over time, interest axes, structure and analysis quality;
 > - the [map controls](docs/EXPLORER.md): projections, free physics, sub-maps, suggested links and drift.
 >
-> See the documentation for limitations, [the specification](docs/SPEC.md) and the [changelog](CHANGELOG.md).
+> See the documentation for limitations, [the specification](https://github.com/SemanticAtlas/semantic-atlas-obsidian/blob/main/docs/SPEC.md) and the [changelog](https://github.com/SemanticAtlas/semantic-atlas-obsidian/blob/main/CHANGELOG.md).
 
 ## Explore the atlas
 
